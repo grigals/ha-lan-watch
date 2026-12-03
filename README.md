@@ -38,25 +38,36 @@ The first successful scan is the baseline: devices found are stored as known wit
 Device events contain `entry_id`, `site`, `key`, `mac`, `ip`, `hostname`, `name`, `vendor`, `random_mac`, `first_seen` and `last_seen`.
 
 ```yaml
-alias: New device on network
-mode: queued
+alias: LAN Watch New Device
+description: Sends a notification when a device is seen for the first time
 triggers:
   - trigger: event
     event_type: lan_watch_new_device
+conditions: []
 actions:
   - action: persistent_notification.create
     data:
       title: New device on {{ trigger.event.data.site }}
-      message: >
-        {{ trigger.event.data.hostname or 'Unknown host' }},
-        {{ trigger.event.data.vendor or 'unknown manufacturer' }},
-        {{ trigger.event.data.ip }},
-        {{ trigger.event.data.mac or 'no MAC' }}
+      message: |
+        {% set d = trigger.event.data -%}
+        {% set t = as_timestamp(d.first_seen) -%}
+        - Host: {{ d.name or d.hostname or 'unknown' }}
+        - Vendor: {{ d.vendor or 'unknown' }}
+        - IP: {{ d.ip }}
+        - MAC: {{ d.mac or 'n/a' }}
+        - Randomised MAC: {{ 'yes' if d.random_mac else 'no' }}
+        - First seen: {{ t | timestamp_custom('%Y-%m-%d %H:%M') }}
+mode: queued
+max: 50
 ```
+
+To use another channel, such as Telegram, replace the action and keep the message.
 
 ## Sensors
 
 Devices online, known devices, unacknowledged, last new device and last scan. Device lists are available as attributes and are not recorded.
+
+![LAN Watch sensors](docs/sensors.png)
 
 ## Actions
 
