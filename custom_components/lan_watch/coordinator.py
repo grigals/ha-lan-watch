@@ -9,6 +9,8 @@ import socket
 from time import monotonic
 from typing import Any, Final, Self
 
+import aiooui
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_METHOD, CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant, callback
@@ -96,6 +98,13 @@ class Device:
         """Return the display name."""
         return self.name or self.hostname or self.ip
 
+    @property
+    def vendor(self) -> str | None:
+        """Return the manufacturer. Randomised MACs do not have one."""
+        if self.mac is None or self.random_mac:
+            return None
+        return aiooui.get_vendor(self.mac)
+
     def set_ip(self, ip: str) -> None:
         """Set the current IP, keeping the last distinct addresses."""
         self.ip = ip
@@ -170,7 +179,8 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
         return None if device is None or self._is_ignored(device) else device
 
     async def async_load(self) -> None:
-        """Load the inventory from storage."""
+        """Load the vendor database and the inventory from storage."""
+        await aiooui.async_load()
         if (data := await self._store.async_load()) is None:
             return
         self._baseline_done = data["baseline_done"]
@@ -366,7 +376,7 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
             "ip": device.ip,
             "hostname": device.hostname,
             "name": device.name,
-            "vendor": None,
+            "vendor": device.vendor,
             "random_mac": device.random_mac,
             "first_seen": device.first_seen.isoformat(),
             "last_seen": device.last_seen.isoformat(),

@@ -370,3 +370,18 @@ def test_reverse_lookup(result: Any, expected: str | None) -> None:
     ) as getnameinfo:
         assert REVERSE_LOOKUP("192.168.1.10") == expected
     getnameinfo.assert_called_once_with(("192.168.1.10", 0), socket.NI_NAMEREQD)
+
+
+async def test_vendor(
+    hass: HomeAssistant, entry: MockConfigEntry, run_scan: Scan, events: list[Event]
+) -> None:
+    """The manufacturer is known for globally unique MACs only."""
+    await setup(hass, entry)
+    await run_scan(A)
+    events.clear()
+    await run_scan(("192.168.1.2", "e8:48:b8:00:00:01"), B, ("192.168.1.50", None))
+    vendors = {event.data["ip"]: event.data["vendor"] for event in events}
+    assert "TP-Link" in vendors.pop("192.168.1.2")
+    assert vendors == {B[0]: None, "192.168.1.50": None}
+    devices = state(hass, "known_devices").attributes["devices"]
+    assert "TP-Link" in devices[0]["vendor"]

@@ -40,6 +40,7 @@ def _summary(device: Device) -> dict[str, Any]:
         "ip": device.ip,
         "mac": device.mac,
         "hostname": device.hostname,
+        "vendor": device.vendor,
     }
 
 
@@ -58,6 +59,7 @@ def _last_new_attributes(coordinator: LanWatchCoordinator) -> Attributes:
         "mac": device.mac,
         "ip": device.ip,
         "hostname": device.hostname,
+        "vendor": device.vendor,
         "first_seen": device.first_seen.isoformat(),
     }
 

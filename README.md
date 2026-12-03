@@ -1,6 +1,11 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="custom_components/lan_watch/brand/dark_logo@2x.png">
+  <img src="custom_components/lan_watch/brand/logo@2x.png" alt="LAN Watch" width="320">
+</picture>
+
 # LAN Watch
 
-Home Assistant integration that scans your networks, keeps a persistent inventory of every device seen, and fires an event when a device appears for the first time. It works independently of the router and needs no external tools.
+Home Assistant integration that scans your networks, keeps a persistent inventory of every device seen, and fires an event when a device appears for the first time. It works independently of the router and needs no external tools. Manufacturers are looked up offline from the MAC address.
 
 Requires Home Assistant 2025.1 or newer.
 
@@ -30,7 +35,7 @@ The first successful scan is the baseline: devices found are stored as known wit
 | `lan_watch_device_disconnected` | A device has been away longer than *Consider home* (if *Connection events* is on) |
 | `lan_watch_baseline` | The baseline is complete (`entry_id`, `site`, `count`) |
 
-Device events contain `entry_id`, `site`, `key`, `mac`, `ip`, `hostname`, `name`, `vendor` (reserved), `random_mac`, `first_seen` and `last_seen`.
+Device events contain `entry_id`, `site`, `key`, `mac`, `ip`, `hostname`, `name`, `vendor`, `random_mac`, `first_seen` and `last_seen`.
 
 ```yaml
 alias: New device on network
@@ -44,6 +49,7 @@ actions:
       title: New device on {{ trigger.event.data.site }}
       message: >
         {{ trigger.event.data.hostname or 'Unknown host' }},
+        {{ trigger.event.data.vendor or 'unknown manufacturer' }},
         {{ trigger.event.data.ip }},
         {{ trigger.event.data.mac or 'no MAC' }}
 ```

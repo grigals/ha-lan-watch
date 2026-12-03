@@ -1,2 +1,3 @@
+aiooui
 pytest-homeassistant-custom-component
 ruff
