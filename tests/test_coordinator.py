@@ -83,7 +83,7 @@ def types(events: list[Event]) -> list[str]:
 
 def state(hass: HomeAssistant, name: str) -> Any:
     """Return a sensor."""
-    return hass.states.get(f"sensor.lan_watch_home_{name}")
+    return hass.states.get(f"sensor.home_{name}")
 
 
 async def test_baseline(

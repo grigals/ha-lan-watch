@@ -165,7 +165,7 @@ class LanWatchSensor(CoordinatorEntity[LanWatchCoordinator], SensorEntity):
         self._attr_device_info = DeviceInfo(
             entry_type=DeviceEntryType.SERVICE,
             identifiers={(DOMAIN, entry.entry_id)},
-            name=f"LAN Watch {entry.title}",
+            name=entry.title,
         )
 
     @property
