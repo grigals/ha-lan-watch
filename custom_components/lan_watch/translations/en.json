@@ -1,0 +1,167 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a network",
+        "data": {
+          "name": "Name",
+          "subnets": "Subnets",
+          "method": "Scan method",
+          "scan_interval": "Scan interval",
+          "consider_home": "Consider home",
+          "connection_events": "Connection events",
+          "ignore": "Ignore list"
+        },
+        "data_description": {
+          "name": "Used in entity names and events.",
+          "subnets": "Comma separated IPv4 networks in CIDR notation, up to 1024 hosts in total.",
+          "method": "Use ARP for the local network and TCP for routed networks, such as a site behind a VPN.",
+          "scan_interval": "Time between scans.",
+          "consider_home": "A device counts as online if it was seen within this time.",
+          "connection_events": "Also fire an event whenever a known device connects or disconnects.",
+          "ignore": "Comma separated MAC addresses, IP addresses or CIDRs that are never reported."
+        }
+      }
+    },
+    "error": {
+      "invalid_subnet": "Invalid subnet. Use CIDR notation, for example 192.168.1.0/24.",
+      "too_large": "The subnets contain more than 1024 hosts.",
+      "no_ipv4": "Enter at least one subnet. Only IPv4 is supported.",
+      "invalid_ignore": "Invalid entry. Use MAC addresses, IPv4 addresses or CIDRs."
+    },
+    "abort": {
+      "already_configured": "This network is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Network options",
+        "data": {
+          "subnets": "Subnets",
+          "method": "Scan method",
+          "scan_interval": "Scan interval",
+          "consider_home": "Consider home",
+          "connection_events": "Connection events",
+          "ignore": "Ignore list"
+        },
+        "data_description": {
+          "subnets": "Comma separated IPv4 networks in CIDR notation, up to 1024 hosts in total.",
+          "method": "Use ARP for the local network and TCP for routed networks, such as a site behind a VPN.",
+          "scan_interval": "Time between scans.",
+          "consider_home": "A device counts as online if it was seen within this time.",
+          "connection_events": "Also fire an event whenever a known device connects or disconnects.",
+          "ignore": "Comma separated MAC addresses, IP addresses or CIDRs that are never reported."
+        }
+      }
+    },
+    "error": {
+      "invalid_subnet": "Invalid subnet. Use CIDR notation, for example 192.168.1.0/24.",
+      "too_large": "The subnets contain more than 1024 hosts.",
+      "no_ipv4": "Enter at least one subnet. Only IPv4 is supported.",
+      "invalid_ignore": "Invalid entry. Use MAC addresses, IPv4 addresses or CIDRs."
+    },
+    "abort": {
+      "already_configured": "This network is already configured."
+    }
+  },
+  "selector": {
+    "method": {
+      "options": {
+        "arp": "ARP (local network)",
+        "tcp": "TCP (routed network)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "devices_online": { "name": "Devices online" },
+      "known_devices": { "name": "Known devices" },
+      "unacknowledged": { "name": "Unacknowledged" },
+      "last_new_device": { "name": "Last new device" },
+      "last_scan": { "name": "Last scan" }
+    }
+  },
+  "services": {
+    "scan_now": {
+      "name": "Scan now",
+      "description": "Scans the network immediately.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Network",
+          "description": "Network to scan. All networks if omitted."
+        }
+      }
+    },
+    "acknowledge": {
+      "name": "Acknowledge device",
+      "description": "Marks a device as known.",
+      "fields": {
+        "device": {
+          "name": "Device",
+          "description": "MAC address, device key or current IP address, or 'all' for every device."
+        },
+        "config_entry_id": {
+          "name": "Network",
+          "description": "Network of the device. All networks if omitted."
+        }
+      }
+    },
+    "rename_device": {
+      "name": "Rename device",
+      "description": "Sets the friendly name of a device.",
+      "fields": {
+        "device": {
+          "name": "Device",
+          "description": "MAC address, device key or current IP address."
+        },
+        "name": {
+          "name": "Name",
+          "description": "New name. Leave empty to clear it."
+        },
+        "config_entry_id": {
+          "name": "Network",
+          "description": "Network of the device. Required if the device exists on several networks."
+        }
+      }
+    },
+    "forget_device": {
+      "name": "Forget device",
+      "description": "Deletes a device. It is reported as new when seen again.",
+      "fields": {
+        "device": {
+          "name": "Device",
+          "description": "MAC address, device key or current IP address."
+        },
+        "config_entry_id": {
+          "name": "Network",
+          "description": "Network of the device. Required if the device exists on several networks."
+        }
+      }
+    },
+    "reset_baseline": {
+      "name": "Reset baseline",
+      "description": "Deletes all devices. The next scan creates a new baseline.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Network",
+          "description": "Network to reset."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "The requested network does not exist or is not loaded."
+    },
+    "unknown_device": {
+      "message": "Unknown device: {device}."
+    },
+    "ambiguous_device": {
+      "message": "Device {device} exists on several networks. Specify the network."
+    },
+    "scan_failed": {
+      "message": "Scan failed: {sites}."
+    }
+  }
+}

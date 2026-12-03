@@ -1,0 +1,1 @@
+"""Tests for LAN Watch."""

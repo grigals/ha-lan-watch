@@ -1,0 +1,18 @@
+{
+  "entity": {
+    "sensor": {
+      "devices_online": { "default": "mdi:lan-connect" },
+      "known_devices": { "default": "mdi:devices" },
+      "unacknowledged": { "default": "mdi:help-network" },
+      "last_new_device": { "default": "mdi:new-box" },
+      "last_scan": { "default": "mdi:radar" }
+    }
+  },
+  "services": {
+    "scan_now": { "service": "mdi:radar" },
+    "acknowledge": { "service": "mdi:check" },
+    "rename_device": { "service": "mdi:rename" },
+    "forget_device": { "service": "mdi:delete" },
+    "reset_baseline": { "service": "mdi:restart" }
+  }
+}

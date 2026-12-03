@@ -1,0 +1,38 @@
+scan_now:
+  fields:
+    config_entry_id: &network
+      selector:
+        config_entry:
+          integration: lan_watch
+
+acknowledge:
+  fields:
+    device: &device
+      required: true
+      example: "aa:bb:cc:dd:ee:ff"
+      selector:
+        text:
+    config_entry_id: *network
+
+rename_device:
+  fields:
+    device: *device
+    name:
+      required: true
+      example: "Kitchen sensor"
+      selector:
+        text:
+    config_entry_id: *network
+
+forget_device:
+  fields:
+    device: *device
+    config_entry_id: *network
+
+reset_baseline:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: lan_watch
