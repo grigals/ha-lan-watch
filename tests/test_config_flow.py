@@ -9,6 +9,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.setup import async_setup_component
 
 from custom_components.lan_watch.const import DOMAIN
 
@@ -30,6 +31,7 @@ pytestmark = pytest.mark.usefixtures("scan")
 
 async def start(hass: HomeAssistant) -> dict[str, Any]:
     """Start the user flow."""
+    assert await async_setup_component(hass, DOMAIN, {})
     with patch(
         "custom_components.lan_watch.config_flow.network.async_get_adapters",
         return_value=ADAPTERS,

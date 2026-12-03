@@ -1,7 +1,7 @@
 """Shared fixtures."""
 
 from collections.abc import Generator
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -21,17 +21,30 @@ OPTIONS = {
 
 
 @pytest.fixture(autouse=True)
-def _enable_custom_integrations(enable_custom_integrations: None) -> None:
+def _enable_custom_integrations(
+    enable_custom_integrations: None, mock_async_zeroconf: MagicMock
+) -> None:
     """Enable custom integrations."""
 
 
 @pytest.fixture(autouse=True)
-def reverse_lookup() -> Generator[AsyncMock]:
-    """Disable reverse DNS."""
+def resolve() -> Generator[AsyncMock]:
+    """Disable name lookups."""
     with patch(
-        "custom_components.lan_watch.coordinator._reverse_lookup", return_value=None
+        "custom_components.lan_watch.coordinator.NameResolver.async_resolve",
+        return_value=None,
     ) as mock:
         yield mock
+
+
+@pytest.fixture(autouse=True)
+def mdns() -> Generator[dict[str, str]]:
+    """Mock the names in the mDNS cache."""
+    names: dict[str, str] = {}
+    with patch(
+        "custom_components.lan_watch.coordinator.mdns_names", return_value=names
+    ):
+        yield names
 
 
 @pytest.fixture

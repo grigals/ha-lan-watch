@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from ipaddress import IPv4Address, IPv4Network, collapse_addresses
 from itertools import batched
 from pathlib import Path
@@ -48,6 +48,7 @@ class Host:
 
     ip: str
     mac: str | None = None
+    other_ips: tuple[str, ...] = ()
 
     @property
     def key(self) -> str:
@@ -165,8 +166,13 @@ def _list_hosts(networks: Iterable[IPv4Network]) -> list[str]:
 
 def _by_key(hosts: Iterable[Host]) -> dict[str, Host]:
     """Index hosts by key. The lowest IP wins if a MAC has several."""
-    ordered = sorted(hosts, key=lambda host: IPv4Address(host.ip), reverse=True)
-    return {host.key: host for host in ordered}
+    result: dict[str, Host] = {}
+    for host in sorted(hosts, key=lambda host: IPv4Address(host.ip)):
+        if first := result.get(host.key):
+            result[host.key] = replace(first, other_ips=(*first.other_ips, host.ip))
+        else:
+            result[host.key] = host
+    return result
 
 
 def _send_probes(hosts: Iterable[str]) -> None:

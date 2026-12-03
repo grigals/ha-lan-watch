@@ -5,7 +5,7 @@
 
 # LAN Watch
 
-Home Assistant integration that scans your networks, keeps a persistent inventory of every device seen, and fires an event when a device appears for the first time. It works independently of the router and needs no external tools. Manufacturers are looked up offline from the MAC address.
+Home Assistant integration that scans your networks, keeps a persistent inventory of every device seen, and fires an event when a device appears for the first time. It works independently of the router and needs no external tools. Hostnames come from reverse DNS, mDNS or NetBIOS. Manufacturers are looked up offline from the MAC address.
 
 Requires Home Assistant 2025.1 or newer.
 
@@ -33,6 +33,7 @@ The first successful scan is the baseline: devices found are stored as known wit
 | `lan_watch_new_device` | A device is seen for the first time |
 | `lan_watch_device_connected` | A known device returns (if *Connection events* is on) |
 | `lan_watch_device_disconnected` | A device has been away longer than *Consider home* (if *Connection events* is on) |
+| `lan_watch_ip_changed` | A known device changes its IP address (adds `old_ip`) |
 | `lan_watch_baseline` | The baseline is complete (`entry_id`, `site`, `count`) |
 
 Device events contain `entry_id`, `site`, `key`, `mac`, `ip`, `hostname`, `name`, `vendor`, `random_mac`, `first_seen` and `last_seen`.
@@ -65,7 +66,7 @@ To use another channel, such as Telegram, replace the action and keep the messag
 
 ## Sensors
 
-Devices online, known devices, unacknowledged, last new device and last scan. Device lists are available as attributes and are not recorded.
+Devices online, known devices, unacknowledged, last new device, last IP change and last scan. Device lists are available as attributes and are not recorded.
 
 ![LAN Watch sensors](docs/sensors.png)
 

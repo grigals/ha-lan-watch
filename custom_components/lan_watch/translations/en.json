@@ -79,6 +79,7 @@
       "known_devices": { "name": "Known devices" },
       "unacknowledged": { "name": "Unacknowledged" },
       "last_new_device": { "name": "Last new device" },
+      "last_ip_change": { "name": "Last IP change" },
       "last_scan": { "name": "Last scan" }
     }
   },

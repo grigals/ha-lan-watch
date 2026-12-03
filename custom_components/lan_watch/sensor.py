@@ -64,6 +64,20 @@ def _last_new_attributes(coordinator: LanWatchCoordinator) -> Attributes:
     }
 
 
+def _last_ip_change_attributes(coordinator: LanWatchCoordinator) -> Attributes:
+    if (last := coordinator.last_ip_change) is None:
+        return None
+    device, change = last
+    return {
+        "mac": device.mac,
+        "hostname": device.hostname,
+        "vendor": device.vendor,
+        "old_ip": change.old_ip,
+        "new_ip": change.new_ip,
+        "changed": change.changed.isoformat(),
+    }
+
+
 def _last_scan_attributes(coordinator: LanWatchCoordinator) -> Attributes:
     if (scan := coordinator.data) is None:
         return None
@@ -103,6 +117,12 @@ SENSORS = (
         translation_key="last_new_device",
         value_fn=lambda c: d.label if (d := c.last_new_device) else None,
         attributes_fn=_last_new_attributes,
+    ),
+    LanWatchSensorDescription(
+        key="last_ip_change",
+        translation_key="last_ip_change",
+        value_fn=lambda c: c.last_ip_change[0].label if c.last_ip_change else None,
+        attributes_fn=_last_ip_change_attributes,
     ),
     LanWatchSensorDescription(
         key="last_scan",

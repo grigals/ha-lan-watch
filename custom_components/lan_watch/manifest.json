@@ -3,11 +3,11 @@
   "name": "LAN Watch",
   "codeowners": ["@grigals"],
   "config_flow": true,
-  "dependencies": ["network"],
+  "dependencies": ["network", "zeroconf"],
   "documentation": "https://github.com/grigals/ha-lan-watch",
   "integration_type": "service",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/grigals/ha-lan-watch/issues",
   "requirements": ["aiooui>=0.1.7"],
-  "version": "0.2.0b1"
+  "version": "0.3.0b1"
 }

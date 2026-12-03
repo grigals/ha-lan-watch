@@ -1,16 +1,16 @@
 """Scan coordinator and device inventory for LAN Watch."""
 
 import asyncio
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
 from ipaddress import IPv4Address, IPv4Network
 import logging
-import socket
 from time import monotonic
 from typing import Any, Final, Self
 
 import aiooui
 
+from homeassistant.components import zeroconf
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_METHOD, CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant, callback
@@ -27,10 +27,12 @@ from .const import (
     EVENT_BASELINE,
     EVENT_CONNECTED,
     EVENT_DISCONNECTED,
+    EVENT_IP_CHANGED,
     EVENT_NEW_DEVICE,
     METHOD_TCP,
     STORAGE_VERSION,
 )
+from .names import NameResolver, mdns_names
 from .scanner import (
     ArpScanner,
     Host,
@@ -46,8 +48,6 @@ from .scanner import (
 
 _LOGGER = logging.getLogger(__name__)
 
-DNS_PARALLEL: Final = 8
-DNS_TIMEOUT: Final = 2
 IP_HISTORY_SIZE: Final = 5
 SAVE_DELAY: Final = 5
 
@@ -113,6 +113,25 @@ class Device:
 
 
 @dataclass(frozen=True, slots=True)
+class IpChange:
+    """An IP address change of a device."""
+
+    key: str
+    old_ip: str
+    new_ip: str
+    changed: datetime
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        """Create a change from stored data."""
+        return cls(**{**data, "changed": datetime.fromisoformat(data["changed"])})
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return a JSON serialisable representation."""
+        return {**asdict(self), "changed": self.changed.isoformat()}
+
+
+@dataclass(frozen=True, slots=True)
 class ScanInfo:
     """Details of the last completed scan."""
 
@@ -149,6 +168,10 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
         self._online: set[str] = set()
         self._baseline_done = False
         self._last_new_key: str | None = None
+        self._last_ip_change: IpChange | None = None
+
+        self._resolver = NameResolver()
+        self._names_tried: set[str] = set()
 
         self._scan_lock = asyncio.Lock()
         self._empty_scan_logged = False
@@ -175,8 +198,15 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
     @property
     def last_new_device(self) -> Device | None:
         """Return the most recently discovered device."""
-        device = self._devices.get(self._last_new_key or "")
-        return None if device is None or self._is_ignored(device) else device
+        return self._visible_device(self._last_new_key)
+
+    @property
+    def last_ip_change(self) -> tuple[Device, IpChange] | None:
+        """Return the most recent IP change and its device."""
+        if (change := self._last_ip_change) is None:
+            return None
+        device = self._visible_device(change.key)
+        return None if device is None else (device, change)
 
     async def async_load(self) -> None:
         """Load the vendor database and the inventory from storage."""
@@ -185,6 +215,8 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
             return
         self._baseline_done = data["baseline_done"]
         self._last_new_key = data["last_new_key"]
+        if change := data.get("last_ip_change"):
+            self._last_ip_change = IpChange.from_dict(change)
         self._devices = {
             key: Device.from_dict(item) for key, item in data["devices"].items()
         }
@@ -211,7 +243,7 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
             if hosts:
                 self._empty_scan_logged = False
                 hosts = {
-                    key: host
+                    key: self._keep_current_ip(host)
                     for key, host in hosts.items()
                     if not self._is_ignored(host)
                 }
@@ -232,26 +264,29 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
             )
 
     async def _async_resolve(self, hosts: dict[str, Host]) -> dict[str, str | None]:
-        """Return hostnames for devices that are new or changed their IP."""
-        semaphore = asyncio.Semaphore(DNS_PARALLEL)
+        """Return hostnames for devices that may have gained one.
 
-        async def resolve(ip: str) -> str | None:
-            async with semaphore:
-                try:
-                    async with asyncio.timeout(DNS_TIMEOUT):
-                        return await self.hass.async_add_executor_job(
-                            _reverse_lookup, ip
-                        )
-                except TimeoutError:
-                    return None
+        New devices and changed addresses are always looked up. Devices without
+        a name are retried once per start, and whenever mDNS has heard of them.
+        """
+        known = mdns_names(await zeroconf.async_get_instance(self.hass))
 
-        pending = [
-            host
-            for key, host in hosts.items()
-            if (device := self._devices.get(key)) is None
-            or device.dns_checked_ip != host.ip
-        ]
-        names = await asyncio.gather(*(resolve(host.ip) for host in pending))
+        def needs_lookup(host: Host) -> bool:
+            device = self._devices.get(host.key)
+            if device is None or device.dns_checked_ip != host.ip:
+                return True
+            return device.hostname is None and (
+                host.key not in self._names_tried or host.ip in known
+            )
+
+        pending = [host for host in hosts.values() if needs_lookup(host)]
+        names = await asyncio.gather(
+            *(
+                self._resolver.async_resolve(host.ip, known.get(host.ip))
+                for host in pending
+            )
+        )
+        self._names_tried.update(host.key for host in pending)
         return {host.key: name for host, name in zip(pending, names, strict=True)}
 
     @callback
@@ -263,7 +298,7 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
         if baseline and not hosts:
             return
         now = dt_util.utcnow()
-        events: list[tuple[str, Device]] = []
+        events: list[tuple[str, Device, dict[str, str]]] = []
 
         for key, host in hosts.items():
             if (device := self._devices.get(key)) is None:
@@ -277,9 +312,13 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
                 )
                 if not baseline:
                     self._last_new_key = key
-                    events.append((EVENT_NEW_DEVICE, device))
-            elif key not in self._online:
-                events.append((EVENT_CONNECTED, device))
+                    events.append((EVENT_NEW_DEVICE, device, {}))
+            else:
+                if key not in self._online:
+                    events.append((EVENT_CONNECTED, device, {}))
+                if device.ip != host.ip:
+                    self._last_ip_change = IpChange(key, device.ip, host.ip, now)
+                    events.append((EVENT_IP_CHANGED, device, {"old_ip": device.ip}))
 
             device.last_seen = now
             device.set_ip(host.ip)
@@ -292,7 +331,7 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
             device = self._devices[key]
             if now - device.last_seen > self._consider_home:
                 self._online.discard(key)
-                events.append((EVENT_DISCONNECTED, device))
+                events.append((EVENT_DISCONNECTED, device, {}))
 
         self._baseline_done = True
         self._schedule_save()
@@ -301,9 +340,10 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
             self.hass.bus.async_fire(
                 EVENT_BASELINE, {**self._event_source, "count": len(hosts)}
             )
-        for event, device in events:
-            if event == EVENT_NEW_DEVICE or self._connection_events:
-                self.hass.bus.async_fire(event, self._event_data(device))
+        optional = (EVENT_CONNECTED, EVENT_DISCONNECTED)
+        for event, device, extra in events:
+            if event not in optional or self._connection_events:
+                self.hass.bus.async_fire(event, {**self._event_data(device), **extra})
 
     def find_device(self, identifier: str) -> Device | None:
         """Return the device matching a MAC, `ip:` key or current IP."""
@@ -334,6 +374,9 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
         self._online.discard(device.key)
         if self._last_new_key == device.key:
             self._last_new_key = None
+        if self._last_ip_change and self._last_ip_change.key == device.key:
+            self._last_ip_change = None
+        self._names_tried.discard(device.key)
         self._changed()
 
     @callback
@@ -342,6 +385,8 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
         self._devices.clear()
         self._online.clear()
         self._last_new_key = None
+        self._last_ip_change = None
+        self._names_tried.clear()
         self._baseline_done = False
         self._changed()
 
@@ -360,6 +405,9 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
         return {
             "baseline_done": self._baseline_done,
             "last_new_key": self._last_new_key,
+            "last_ip_change": (
+                self._last_ip_change.as_dict() if self._last_ip_change else None
+            ),
             "devices": {key: d.as_dict() for key, d in self._devices.items()},
         }
 
@@ -382,6 +430,17 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
             "last_seen": device.last_seen.isoformat(),
         }
 
+    def _visible_device(self, key: str | None) -> Device | None:
+        device = self._devices.get(key or "")
+        return None if device is None or self._is_ignored(device) else device
+
+    def _keep_current_ip(self, host: Host) -> Host:
+        """Keep the known IP of a device that answers on several addresses."""
+        device = self._devices.get(host.key)
+        if device is not None and device.ip in host.other_ips:
+            return replace(host, ip=device.ip)
+        return host
+
     def _is_ignored(self, item: Device | Host) -> bool:
         return self._ignore.matches(item.ip, item.mac)
 
@@ -393,12 +452,3 @@ def get_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
 
 def _create_scanner(method: str, networks: list[IPv4Network]) -> Scanner:
     return TcpScanner(networks) if method == METHOD_TCP else ArpScanner(networks)
-
-
-def _reverse_lookup(ip: str) -> str | None:
-    # Without NI_NAMEREQD, musl returns the address itself if there is no name.
-    try:
-        name, _ = socket.getnameinfo((ip, 0), socket.NI_NAMEREQD)
-    except (OSError, UnicodeError):
-        return None
-    return name.rstrip(".") or None

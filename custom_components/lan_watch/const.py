@@ -23,6 +23,7 @@ MAX_CONSIDER_HOME: Final = 86400
 EVENT_BASELINE: Final = "lan_watch_baseline"
 EVENT_CONNECTED: Final = "lan_watch_device_connected"
 EVENT_DISCONNECTED: Final = "lan_watch_device_disconnected"
+EVENT_IP_CHANGED: Final = "lan_watch_ip_changed"
 EVENT_NEW_DEVICE: Final = "lan_watch_new_device"
 
 STORAGE_VERSION: Final = 1

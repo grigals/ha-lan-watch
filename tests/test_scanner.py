@@ -113,7 +113,11 @@ async def test_arp_scan(tmp_path: Path) -> None:
         patch.object(scanner.socket, "socket", return_value=sock),
     ):
         result = await ArpScanner(NETWORKS).async_scan()
-        assert result == {"aa:bb:cc:dd:ee:ff": Host("192.168.1.9", "aa:bb:cc:dd:ee:ff")}
+        assert result == {
+            "aa:bb:cc:dd:ee:ff": Host(
+                "192.168.1.9", "aa:bb:cc:dd:ee:ff", ("192.168.1.42",)
+            )
+        }
         assert sock.sendto.call_count == 2 * 254
 
         table.unlink()

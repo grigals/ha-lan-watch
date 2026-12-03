@@ -2,9 +2,8 @@
 
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
-import socket
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
@@ -16,12 +15,12 @@ from pytest_homeassistant_custom_component.common import (
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
-from custom_components.lan_watch import coordinator
 from custom_components.lan_watch.const import (
     DOMAIN,
     EVENT_BASELINE,
     EVENT_CONNECTED,
     EVENT_DISCONNECTED,
+    EVENT_IP_CHANGED,
     EVENT_NEW_DEVICE,
 )
 from custom_components.lan_watch.scanner import Host, ScanError
@@ -30,9 +29,6 @@ from .conftest import OPTIONS, hosts
 
 A = ("192.168.1.10", "00:00:00:00:00:0a")
 B = ("192.168.1.9", "02:00:00:00:00:0b")
-
-# Imported before the autouse fixture replaces it.
-REVERSE_LOOKUP = coordinator._reverse_lookup
 
 type Scan = Callable[..., Awaitable[None]]
 
@@ -45,6 +41,7 @@ def events(hass: HomeAssistant) -> list[Event]:
         EVENT_BASELINE,
         EVENT_CONNECTED,
         EVENT_DISCONNECTED,
+        EVENT_IP_CHANGED,
         EVENT_NEW_DEVICE,
     ):
         hass.bus.async_listen(event, result.append)
@@ -115,14 +112,14 @@ async def test_new_device(
     entry: MockConfigEntry,
     run_scan: Scan,
     events: list[Event],
-    reverse_lookup: MagicMock,
+    resolve: AsyncMock,
 ) -> None:
     """A new device fires exactly one event."""
     await setup(hass, entry)
     await run_scan(A)
     events.clear()
 
-    reverse_lookup.return_value = "phone"
+    resolve.return_value = "phone"
     await run_scan(A, B)
     await run_scan(A, B)
     assert len(events) == 1
@@ -141,7 +138,7 @@ async def test_new_device(
     }
     assert state(hass, "last_new_device").state == "phone"
     assert state(hass, "unacknowledged").state == "1"
-    assert reverse_lookup.call_count == 2
+    assert resolve.call_count == 2
 
 
 async def test_ip_change(
@@ -149,16 +146,23 @@ async def test_ip_change(
     entry: MockConfigEntry,
     run_scan: Scan,
     events: list[Event],
-    reverse_lookup: MagicMock,
+    resolve: AsyncMock,
 ) -> None:
-    """An IP change updates the history without an event."""
+    """An IP change fires an event and updates the history and sensor."""
     await setup(hass, entry)
     await run_scan(A)
     events.clear()
     for last in range(20, 26):
         await run_scan((f"192.168.1.{last}", A[1]))
-    assert events == []
-    assert reverse_lookup.call_count == 7
+    assert events[-1].data["old_ip"] == "192.168.1.24"
+    assert events[-1].data["ip"] == "192.168.1.25"
+    assert types(events) == [EVENT_IP_CHANGED] * 6
+    assert resolve.call_count == 7
+    change = state(hass, "last_ip_change")
+    assert change.state == "192.168.1.25"
+    assert change.attributes["old_ip"] == "192.168.1.24"
+    assert change.attributes["new_ip"] == "192.168.1.25"
+
     device = entry.runtime_data.find_device(A[1])
     assert device.ip_history == [f"192.168.1.{last}" for last in range(21, 26)]
 
@@ -359,19 +363,6 @@ async def test_reused_ip(
     assert entry.runtime_data.find_device(A[0]).key == Host(*B).key
 
 
-@pytest.mark.parametrize(
-    ("result", "expected"),
-    [([("phone.lan.", "0")], "phone.lan"), (socket.gaierror, None)],
-)
-def test_reverse_lookup(result: Any, expected: str | None) -> None:
-    """Only real names are used as hostnames."""
-    with patch.object(
-        coordinator.socket, "getnameinfo", side_effect=result
-    ) as getnameinfo:
-        assert REVERSE_LOOKUP("192.168.1.10") == expected
-    getnameinfo.assert_called_once_with(("192.168.1.10", 0), socket.NI_NAMEREQD)
-
-
 async def test_vendor(
     hass: HomeAssistant, entry: MockConfigEntry, run_scan: Scan, events: list[Event]
 ) -> None:
@@ -385,3 +376,59 @@ async def test_vendor(
     assert vendors == {B[0]: None, "192.168.1.50": None}
     devices = state(hass, "known_devices").attributes["devices"]
     assert "TP-Link" in devices[0]["vendor"]
+
+
+async def test_multiple_ips(
+    hass: HomeAssistant, entry: MockConfigEntry, scan: AsyncMock, events: list[Event]
+) -> None:
+    """A device with several addresses does not alternate between them."""
+    await setup(hass, entry)
+    mac = A[1]
+    scan.return_value = {mac: Host("192.168.1.20", mac)}
+    await call(hass, "scan_now")
+    events.clear()
+    scan.return_value = {mac: Host("192.168.1.5", mac, ("192.168.1.20",))}
+    await call(hass, "scan_now")
+    assert events == []
+    assert entry.runtime_data.find_device(mac).ip == "192.168.1.20"
+
+
+async def test_ip_change_persistence(
+    hass: HomeAssistant, entry: MockConfigEntry, run_scan: Scan
+) -> None:
+    """The last IP change survives a reload and is cleared with its device."""
+    await setup(hass, entry)
+    await run_scan(A)
+    await run_scan(("192.168.1.99", A[1]))
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert state(hass, "last_ip_change").attributes["old_ip"] == A[0]
+    await call(hass, "forget_device", device=A[1])
+    assert state(hass, "last_ip_change").state == "unknown"
+
+
+async def test_name_retry(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    run_scan: Scan,
+    resolve: AsyncMock,
+    mdns: dict[str, str],
+) -> None:
+    """Nameless devices are retried after a restart and when mDNS knows them."""
+    await setup(hass, entry)
+    await run_scan(A)
+    await run_scan(A)
+    assert resolve.call_count == 1
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await run_scan(A)
+    assert resolve.call_count == 2
+
+    mdns[A[0]] = "tv"
+    resolve.return_value = "tv"
+    await run_scan(A)
+    await run_scan(A)
+    assert resolve.call_count == 3
+    resolve.assert_called_with(A[0], "tv")
+    assert entry.runtime_data.find_device(A[1]).hostname == "tv"

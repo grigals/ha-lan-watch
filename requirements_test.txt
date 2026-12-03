@@ -1,3 +1,4 @@
 aiooui
+zeroconf
 pytest-homeassistant-custom-component
 ruff

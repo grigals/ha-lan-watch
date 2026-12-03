@@ -5,6 +5,7 @@
       "known_devices": { "default": "mdi:devices" },
       "unacknowledged": { "default": "mdi:help-network" },
       "last_new_device": { "default": "mdi:new-box" },
+      "last_ip_change": { "default": "mdi:ip-network" },
       "last_scan": { "default": "mdi:radar" }
     }
   },
