@@ -40,7 +40,6 @@ NETWORKS = [IPv4Network("192.168.1.0/24")]
         ("192.168.1.7/24", "192.168.1.0/24"),
         ("10.0.1.0/24, 10.0.0.0/24", "10.0.0.0/23"),
         ("10.0.0.0/22", "10.0.0.0/22"),
-        ("10.0.0.0/21", "10.0.0.0/21"),
         ("10.0.0.5", "10.0.0.5/32"),
     ],
 )
@@ -56,8 +55,8 @@ def test_parse_subnets(text: str, expected: str) -> None:
         ("fe80::/64", "no_ipv4"),
         ("banana", "invalid_subnet"),
         ("10.0.0.0/33", "invalid_subnet"),
-        ("10.0.0.0/20", "too_large"),
-        ("10.0.0.0/21,10.1.0.0/24", "too_large"),
+        ("10.0.0.0/21", "too_large"),
+        ("10.0.0.0/22,10.1.0.0/24", "too_large"),
     ],
 )
 def test_parse_subnets_error(text: str, code: str) -> None:
@@ -65,6 +64,13 @@ def test_parse_subnets_error(text: str, code: str) -> None:
     with pytest.raises(SubnetError) as err:
         parse_subnets(text)
     assert err.value.code == code
+
+
+def test_parse_subnets_max_hosts() -> None:
+    """The host limit can be raised or lowered."""
+    assert format_subnets(parse_subnets("10.0.0.0/21", 2046)) == "10.0.0.0/21"
+    with pytest.raises(SubnetError):
+        parse_subnets("10.0.0.0/21", 2045)
 
 
 def test_parse_arp_table() -> None:

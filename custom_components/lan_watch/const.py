@@ -7,6 +7,7 @@ DOMAIN: Final = "lan_watch"
 CONF_CONNECTION_EVENTS: Final = "connection_events"
 CONF_CONSIDER_HOME: Final = "consider_home"
 CONF_IGNORE: Final = "ignore"
+CONF_MAX_HOSTS: Final = "max_hosts"
 CONF_SUBNETS: Final = "subnets"
 
 METHOD_ARP: Final = "arp"
@@ -19,6 +20,9 @@ DEFAULT_SCAN_INTERVAL: Final = 120
 MIN_SCAN_INTERVAL: Final = 30
 MAX_SCAN_INTERVAL: Final = 3600
 MAX_CONSIDER_HOME: Final = 86400
+DEFAULT_MAX_HOSTS: Final = 1024
+MIN_MAX_HOSTS: Final = 1
+MAX_MAX_HOSTS: Final = 65534
 
 EVENT_BASELINE: Final = "lan_watch_baseline"
 EVENT_CONNECTED: Final = "lan_watch_device_connected"

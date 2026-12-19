@@ -27,15 +27,19 @@ from .const import (
     CONF_CONNECTION_EVENTS,
     CONF_CONSIDER_HOME,
     CONF_IGNORE,
+    CONF_MAX_HOSTS,
     CONF_SUBNETS,
     DEFAULT_CONSIDER_HOME,
+    DEFAULT_MAX_HOSTS,
     DEFAULT_NAME,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     MAX_CONSIDER_HOME,
+    MAX_MAX_HOSTS,
     MAX_SCAN_INTERVAL,
     METHOD_ARP,
     METHODS,
+    MIN_MAX_HOSTS,
     MIN_SCAN_INTERVAL,
 )
 from .scanner import IgnoreList, SubnetError, format_subnets, parse_subnets
@@ -69,6 +73,17 @@ OPTIONS_SCHEMA = vol.Schema(
             0, MAX_CONSIDER_HOME
         ),
         vol.Required(CONF_CONNECTION_EVENTS, default=False): BooleanSelector(),
+        vol.Required(CONF_MAX_HOSTS, default=DEFAULT_MAX_HOSTS): vol.All(
+            NumberSelector(
+                NumberSelectorConfig(
+                    min=MIN_MAX_HOSTS,
+                    max=MAX_MAX_HOSTS,
+                    step=1,
+                    mode=NumberSelectorMode.BOX,
+                )
+            ),
+            vol.Coerce(int),
+        ),
         vol.Optional(CONF_IGNORE): TextSelector(),
     }
 )
@@ -82,7 +97,9 @@ def _validate(user_input: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str
     data = dict(user_input)
     errors: dict[str, str] = {}
     try:
-        data[CONF_SUBNETS] = format_subnets(parse_subnets(data[CONF_SUBNETS]))
+        data[CONF_SUBNETS] = format_subnets(
+            parse_subnets(data[CONF_SUBNETS], data[CONF_MAX_HOSTS])
+        )
     except SubnetError as err:
         errors[CONF_SUBNETS] = err.code
     try:
