@@ -10,7 +10,7 @@ import re
 import socket
 from typing import Final, Protocol, Self
 
-MAX_HOSTS: Final = 1024
+MAX_HOSTS: Final = 2048
 
 ARP_TABLE: Final = Path("/proc/net/arp")
 ARP_FLAG_COMPLETE: Final = 0x2

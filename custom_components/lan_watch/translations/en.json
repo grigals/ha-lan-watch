@@ -14,7 +14,7 @@
         },
         "data_description": {
           "name": "Used in entity names and events.",
-          "subnets": "Comma separated IPv4 networks in CIDR notation, up to 1024 hosts in total.",
+          "subnets": "Comma separated IPv4 networks in CIDR notation, up to 2048 hosts in total.",
           "method": "Use ARP for the local network and TCP for routed networks, such as a site behind a VPN.",
           "scan_interval": "Time between scans.",
           "consider_home": "A device counts as online if it was seen within this time.",
@@ -25,7 +25,7 @@
     },
     "error": {
       "invalid_subnet": "Invalid subnet. Use CIDR notation, for example 192.168.1.0/24.",
-      "too_large": "The subnets contain more than 1024 hosts.",
+      "too_large": "The subnets contain more than 2048 hosts.",
       "no_ipv4": "Enter at least one subnet. Only IPv4 is supported.",
       "invalid_ignore": "Invalid entry. Use MAC addresses, IPv4 addresses or CIDRs."
     },
@@ -46,7 +46,7 @@
           "ignore": "Ignore list"
         },
         "data_description": {
-          "subnets": "Comma separated IPv4 networks in CIDR notation, up to 1024 hosts in total.",
+          "subnets": "Comma separated IPv4 networks in CIDR notation, up to 2048 hosts in total.",
           "method": "Use ARP for the local network and TCP for routed networks, such as a site behind a VPN.",
           "scan_interval": "Time between scans.",
           "consider_home": "A device counts as online if it was seen within this time.",
@@ -57,7 +57,7 @@
     },
     "error": {
       "invalid_subnet": "Invalid subnet. Use CIDR notation, for example 192.168.1.0/24.",
-      "too_large": "The subnets contain more than 1024 hosts.",
+      "too_large": "The subnets contain more than 2048 hosts.",
       "no_ipv4": "Enter at least one subnet. Only IPv4 is supported.",
       "invalid_ignore": "Invalid entry. Use MAC addresses, IPv4 addresses or CIDRs."
     },
