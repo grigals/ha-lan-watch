@@ -22,7 +22,9 @@ from .const import (
     CONF_CONNECTION_EVENTS,
     CONF_CONSIDER_HOME,
     CONF_IGNORE,
+    CONF_MAX_HOSTS,
     CONF_SUBNETS,
+    DEFAULT_MAX_HOSTS,
     DOMAIN,
     EVENT_BASELINE,
     EVENT_CONNECTED,
@@ -155,7 +157,9 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
             name=f"{DOMAIN} {entry.title}",
             update_interval=timedelta(seconds=options[CONF_SCAN_INTERVAL]),
         )
-        networks = parse_subnets(options[CONF_SUBNETS])
+        networks = parse_subnets(
+            options[CONF_SUBNETS], options.get(CONF_MAX_HOSTS, DEFAULT_MAX_HOSTS)
+        )
         self._method: str = options[CONF_METHOD]
         self._hosts_scanned = sum(map(host_count, networks))
         self._scanner = _create_scanner(self._method, networks)

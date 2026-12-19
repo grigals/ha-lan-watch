@@ -66,6 +66,13 @@ def test_parse_subnets_error(text: str, code: str) -> None:
     assert err.value.code == code
 
 
+def test_parse_subnets_max_hosts() -> None:
+    """The host limit can be raised or lowered."""
+    assert format_subnets(parse_subnets("10.0.0.0/21", 2046)) == "10.0.0.0/21"
+    with pytest.raises(SubnetError):
+        parse_subnets("10.0.0.0/21", 2045)
+
+
 def test_parse_arp_table() -> None:
     """Only complete entries inside the networks are returned."""
     assert parse_arp_table(ARP, NETWORKS) == {

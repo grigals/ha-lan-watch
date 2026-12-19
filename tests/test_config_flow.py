@@ -69,6 +69,10 @@ async def test_user_flow(hass: HomeAssistant, scan: AsyncMock) -> None:
     [
         ({"subnets": "banana"}, {"subnets": "invalid_subnet"}),
         ({"subnets": "10.0.0.0/8"}, {"subnets": "too_large"}),
+        (
+            {"subnets": "10.0.0.0/21", "max_hosts": 1000},
+            {"subnets": "too_large"},
+        ),
         ({"subnets": "fe80::/64"}, {"subnets": "no_ipv4"}),
         (
             {"subnets": "10.0.0.0/24", "ignore": "banana"},

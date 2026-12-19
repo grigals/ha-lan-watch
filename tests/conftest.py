@@ -17,6 +17,7 @@ OPTIONS = {
     "scan_interval": 120,
     "consider_home": 300,
     "connection_events": True,
+    "max_hosts": 1024,
 }
 
 
