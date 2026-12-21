@@ -9,11 +9,16 @@
       "unacknowledged": { "default": "mdi:help-network" },
       "last_new_device": { "default": "mdi:new-box" },
       "last_ip_change": { "default": "mdi:ip-network" },
-      "last_scan": { "default": "mdi:radar" }
+      "last_scan": { "default": "mdi:radar" },
+      "speedtest_download": { "default": "mdi:download" },
+      "speedtest_upload": { "default": "mdi:upload" },
+      "speedtest_ping": { "default": "mdi:timer-outline" },
+      "speedtest_jitter": { "default": "mdi:chart-bell-curve" }
     }
   },
   "services": {
     "scan_now": { "service": "mdi:radar" },
+    "run_speedtest": { "service": "mdi:speedometer" },
     "acknowledge": { "service": "mdi:check" },
     "rename_device": { "service": "mdi:rename" },
     "forget_device": { "service": "mdi:delete" },

@@ -11,7 +11,8 @@
           "consider_home": "Consider home",
           "connection_events": "Connection events",
           "max_hosts": "Host limit",
-          "ignore": "Ignore list"
+          "ignore": "Ignore list",
+          "speedtest_interval": "Speed test interval"
         },
         "data_description": {
           "name": "Used in entity names and events.",
@@ -21,7 +22,8 @@
           "consider_home": "A device counts as online if it was seen within this time.",
           "connection_events": "Also fire an event whenever a known device connects or disconnects.",
           "max_hosts": "Most hosts the subnets may contain (a /21 has 2046). Larger networks take longer to scan.",
-          "ignore": "Comma separated MAC addresses, IP addresses or CIDRs that are never reported."
+          "ignore": "Comma separated MAC addresses, IP addresses or CIDRs that are never reported.",
+          "speedtest_interval": "Minutes between Cloudflare speed tests of the internet connection. 0 turns it off. Each test transfers about 35 MB."
         }
       }
     },
@@ -46,7 +48,8 @@
           "consider_home": "Consider home",
           "connection_events": "Connection events",
           "max_hosts": "Host limit",
-          "ignore": "Ignore list"
+          "ignore": "Ignore list",
+          "speedtest_interval": "Speed test interval"
         },
         "data_description": {
           "subnets": "Comma separated IPv4 networks in CIDR notation, up to the host limit in total.",
@@ -55,7 +58,8 @@
           "consider_home": "A device counts as online if it was seen within this time.",
           "connection_events": "Also fire an event whenever a known device connects or disconnects.",
           "max_hosts": "Most hosts the subnets may contain (a /21 has 2046). Larger networks take longer to scan.",
-          "ignore": "Comma separated MAC addresses, IP addresses or CIDRs that are never reported."
+          "ignore": "Comma separated MAC addresses, IP addresses or CIDRs that are never reported.",
+          "speedtest_interval": "Minutes between Cloudflare speed tests of the internet connection. 0 turns it off. Each test transfers about 35 MB."
         }
       }
     },
@@ -87,7 +91,11 @@
       "unacknowledged": { "name": "Unacknowledged" },
       "last_new_device": { "name": "Last new device" },
       "last_ip_change": { "name": "Last IP change" },
-      "last_scan": { "name": "Last scan" }
+      "last_scan": { "name": "Last scan" },
+      "speedtest_download": { "name": "Download speed" },
+      "speedtest_upload": { "name": "Upload speed" },
+      "speedtest_ping": { "name": "Ping" },
+      "speedtest_jitter": { "name": "Jitter" }
     }
   },
   "services": {
@@ -98,6 +106,16 @@
         "config_entry_id": {
           "name": "Network",
           "description": "Network to scan. All networks if omitted."
+        }
+      }
+    },
+    "run_speedtest": {
+      "name": "Run speed test",
+      "description": "Runs a Cloudflare speed test now.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Network",
+          "description": "Network whose speed test to run. All networks with a speed test if omitted."
         }
       }
     },
@@ -167,6 +185,12 @@
     },
     "ambiguous_device": {
       "message": "Device {device} exists on several networks. Specify the network."
+    },
+    "speedtest_disabled": {
+      "message": "The speed test is turned off. Set a speed test interval in the network options."
+    },
+    "speedtest_failed": {
+      "message": "Speed test failed: {error}."
     },
     "scan_failed": {
       "message": "Scan failed: {sites}."

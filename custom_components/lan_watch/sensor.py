@@ -11,7 +11,12 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import MATCH_ALL, EntityCategory
+from homeassistant.const import (
+    MATCH_ALL,
+    EntityCategory,
+    UnitOfDataRate,
+    UnitOfTime,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -19,6 +24,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import Device, LanWatchConfigEntry, LanWatchCoordinator
+from .speedtest import SpeedtestCoordinator, SpeedtestResult
 
 PARALLEL_UPDATES = 0
 
@@ -135,15 +141,98 @@ SENSORS = (
 )
 
 
+@dataclass(frozen=True, kw_only=True)
+class SpeedtestSensorDescription(SensorEntityDescription):
+    """Describes a speed test sensor."""
+
+    value_fn: Callable[[SpeedtestResult], float]
+
+
+SPEEDTEST_SENSORS = (
+    SpeedtestSensorDescription(
+        key="speedtest_download",
+        translation_key="speedtest_download",
+        device_class=SensorDeviceClass.DATA_RATE,
+        native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda r: r.download,
+    ),
+    SpeedtestSensorDescription(
+        key="speedtest_upload",
+        translation_key="speedtest_upload",
+        device_class=SensorDeviceClass.DATA_RATE,
+        native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda r: r.upload,
+    ),
+    SpeedtestSensorDescription(
+        key="speedtest_ping",
+        translation_key="speedtest_ping",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MILLISECONDS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda r: r.ping,
+    ),
+    SpeedtestSensorDescription(
+        key="speedtest_jitter",
+        translation_key="speedtest_jitter",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MILLISECONDS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda r: r.jitter,
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: LanWatchConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the sensors."""
-    async_add_entities(
-        LanWatchSensor(entry.runtime_data, description) for description in SENSORS
+    coordinator = entry.runtime_data
+    async_add_entities(LanWatchSensor(coordinator, d) for d in SENSORS)
+    if coordinator.speedtest:
+        async_add_entities(
+            LanWatchSpeedtestSensor(coordinator.speedtest, d) for d in SPEEDTEST_SENSORS
+        )
+
+
+def _service_device(entry: LanWatchConfigEntry) -> DeviceInfo:
+    return DeviceInfo(
+        entry_type=DeviceEntryType.SERVICE,
+        identifiers={(DOMAIN, entry.entry_id)},
+        name=entry.title,
     )
+
+
+class LanWatchSpeedtestSensor(CoordinatorEntity[SpeedtestCoordinator], SensorEntity):
+    """A speed test result."""
+
+    _attr_has_entity_name = True
+    entity_description: SpeedtestSensorDescription
+
+    def __init__(
+        self,
+        coordinator: SpeedtestCoordinator,
+        description: SpeedtestSensorDescription,
+    ) -> None:
+        super().__init__(coordinator)
+        entry = coordinator.config_entry
+        self.entity_description = description
+        self._attr_unique_id = f"{entry.entry_id}_{description.key}"
+        self._attr_device_info = _service_device(entry)
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the state."""
+        if (result := self.coordinator.data) is None:
+            return None
+        return self.entity_description.value_fn(result)
 
 
 class LanWatchSensor(CoordinatorEntity[LanWatchCoordinator], SensorEntity):
@@ -162,11 +251,7 @@ class LanWatchSensor(CoordinatorEntity[LanWatchCoordinator], SensorEntity):
         entry = coordinator.config_entry
         self.entity_description = description
         self._attr_unique_id = f"{entry.entry_id}_{description.key}"
-        self._attr_device_info = DeviceInfo(
-            entry_type=DeviceEntryType.SERVICE,
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-        )
+        self._attr_device_info = _service_device(entry)
 
     @property
     def native_value(self) -> Value:
