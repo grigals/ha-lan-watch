@@ -73,6 +73,22 @@ async def _async_scan_now(call: ServiceCall) -> None:
         )
 
 
+async def _async_run_speedtest(call: ServiceCall) -> None:
+    tests = [c.speedtest for c in _coordinators(call) if c.speedtest]
+    if not tests:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="speedtest_disabled"
+        )
+    for test in tests:
+        await test.async_refresh()
+    if failed := [t for t in tests if not t.last_update_success]:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="speedtest_failed",
+            translation_placeholders={"error": str(failed[0].last_exception)},
+        )
+
+
 async def _async_acknowledge(call: ServiceCall) -> None:
     if call.data[CONF_DEVICE].strip().lower() == DEVICE_ALL:
         for coordinator in _coordinators(call):
@@ -102,6 +118,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
     """Register the actions."""
     register = hass.services.async_register
     register(DOMAIN, "scan_now", _async_scan_now, ENTRY_SCHEMA)
+    register(DOMAIN, "run_speedtest", _async_run_speedtest, ENTRY_SCHEMA)
     register(DOMAIN, "acknowledge", _async_acknowledge, DEVICE_SCHEMA)
     register(DOMAIN, "rename_device", _async_rename_device, RENAME_SCHEMA)
     register(DOMAIN, "forget_device", _async_forget_device, DEVICE_SCHEMA)

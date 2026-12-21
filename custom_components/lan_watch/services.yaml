@@ -5,6 +5,10 @@ scan_now:
         config_entry:
           integration: lan_watch
 
+run_speedtest:
+  fields:
+    config_entry_id: *network
+
 acknowledge:
   fields:
     device: &device

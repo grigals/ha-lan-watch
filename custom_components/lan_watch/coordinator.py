@@ -23,6 +23,7 @@ from .const import (
     CONF_CONSIDER_HOME,
     CONF_IGNORE,
     CONF_MAX_HOSTS,
+    CONF_SPEEDTEST_INTERVAL,
     CONF_SUBNETS,
     DEFAULT_MAX_HOSTS,
     DOMAIN,
@@ -47,6 +48,7 @@ from .scanner import (
     normalize_mac,
     parse_subnets,
 )
+from .speedtest import SpeedtestCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -166,6 +168,12 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
         self._consider_home = timedelta(seconds=options[CONF_CONSIDER_HOME])
         self._connection_events: bool = options[CONF_CONNECTION_EVENTS]
         self._ignore = IgnoreList.parse(options.get(CONF_IGNORE, ""))
+
+        self.speedtest = (
+            SpeedtestCoordinator(hass, entry)
+            if options.get(CONF_SPEEDTEST_INTERVAL, 0) > 0
+            else None
+        )
 
         self._store = get_store(hass, entry.entry_id)
         self._devices: dict[str, Device] = {}

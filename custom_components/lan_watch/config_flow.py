@@ -28,15 +28,18 @@ from .const import (
     CONF_CONSIDER_HOME,
     CONF_IGNORE,
     CONF_MAX_HOSTS,
+    CONF_SPEEDTEST_INTERVAL,
     CONF_SUBNETS,
     DEFAULT_CONSIDER_HOME,
     DEFAULT_MAX_HOSTS,
     DEFAULT_NAME,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_SPEEDTEST_INTERVAL,
     DOMAIN,
     MAX_CONSIDER_HOME,
     MAX_MAX_HOSTS,
     MAX_SCAN_INTERVAL,
+    MAX_SPEEDTEST_INTERVAL,
     METHOD_ARP,
     METHODS,
     MIN_MAX_HOSTS,
@@ -85,6 +88,20 @@ OPTIONS_SCHEMA = vol.Schema(
             vol.Coerce(int),
         ),
         vol.Optional(CONF_IGNORE): TextSelector(),
+        vol.Required(
+            CONF_SPEEDTEST_INTERVAL, default=DEFAULT_SPEEDTEST_INTERVAL
+        ): vol.All(
+            NumberSelector(
+                NumberSelectorConfig(
+                    min=0,
+                    max=MAX_SPEEDTEST_INTERVAL,
+                    step=1,
+                    unit_of_measurement="min",
+                    mode=NumberSelectorMode.BOX,
+                )
+            ),
+            vol.Coerce(int),
+        ),
     }
 )
 USER_SCHEMA = vol.Schema(

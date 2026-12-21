@@ -76,11 +76,16 @@ Devices online, known devices, unacknowledged, last new device, last IP change a
 
 ![LAN Watch sensors](docs/sensors.png)
 
+## Speed test
+
+Set *Speed test interval* (minutes, 0 turns it off) to measure the internet connection with Cloudflare's speed test (speed.cloudflare.com). Each run transfers about 35 MB and provides download, upload, ping and jitter sensors. Enable it on one network only, since every network with an interval runs its own test from the Home Assistant host.
+
 ## Actions
 
 | Action | Effect |
 |---|---|
 | `lan_watch.scan_now` | Scan immediately |
+| `lan_watch.run_speedtest` | Run the speed test now |
 | `lan_watch.acknowledge` | Mark a device, or `all`, as known |
 | `lan_watch.rename_device` | Set or clear a friendly name |
 | `lan_watch.forget_device` | Delete a device, so it is reported as new when seen again |

@@ -53,12 +53,17 @@ async def test_user_flow(hass: HomeAssistant, scan: AsyncMock) -> None:
     assert suggested == {"subnets": "192.168.1.0/24"}
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"name": "Home", "subnets": "192.168.1.7/24"}
+        result["flow_id"],
+        {"name": "Home", "subnets": "192.168.1.7/24", "speedtest_interval": 0},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Home"
     assert result["data"] == {}
-    assert result["options"] == {**OPTIONS, "connection_events": False}
+    assert result["options"] == {
+        **OPTIONS,
+        "connection_events": False,
+        "speedtest_interval": 0,
+    }
     assert result["result"].unique_id == "192.168.1.0/24"
     await hass.async_block_till_done(wait_background_tasks=True)
     assert scan.call_count == 1
@@ -117,7 +122,12 @@ async def test_options(
     )
     assert result["errors"] == {"subnets": "invalid_subnet"}
 
-    new = {**OPTIONS, "subnets": "10.0.0.0/24", "scan_interval": 60}
+    new = {
+        **OPTIONS,
+        "subnets": "10.0.0.0/24",
+        "scan_interval": 60,
+        "speedtest_interval": 0,
+    }
     result = await options.async_configure(result["flow_id"], new)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done(wait_background_tasks=True)

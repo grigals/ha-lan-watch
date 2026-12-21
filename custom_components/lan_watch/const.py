@@ -8,6 +8,7 @@ CONF_CONNECTION_EVENTS: Final = "connection_events"
 CONF_CONSIDER_HOME: Final = "consider_home"
 CONF_IGNORE: Final = "ignore"
 CONF_MAX_HOSTS: Final = "max_hosts"
+CONF_SPEEDTEST_INTERVAL: Final = "speedtest_interval"
 CONF_SUBNETS: Final = "subnets"
 
 METHOD_ARP: Final = "arp"
@@ -23,6 +24,8 @@ MAX_CONSIDER_HOME: Final = 86400
 DEFAULT_MAX_HOSTS: Final = 1024
 MIN_MAX_HOSTS: Final = 1
 MAX_MAX_HOSTS: Final = 65534
+DEFAULT_SPEEDTEST_INTERVAL: Final = 60
+MAX_SPEEDTEST_INTERVAL: Final = 10080
 
 EVENT_BASELINE: Final = "lan_watch_baseline"
 EVENT_CONNECTED: Final = "lan_watch_device_connected"
