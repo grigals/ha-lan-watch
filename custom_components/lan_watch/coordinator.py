@@ -349,6 +349,10 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
             if event not in optional or self._connection_events:
                 self.hass.bus.async_fire(event, {**self._event_data(device), **extra})
 
+    def is_online(self, device: Device) -> bool:
+        """Return whether a device was seen within the consider-home time."""
+        return device.key in self._online
+
     def find_device(self, identifier: str) -> Device | None:
         """Return the device matching a MAC, `ip:` key or current IP."""
         identifier = identifier.strip().lower()

@@ -64,6 +64,12 @@ max: 50
 
 To use another channel, such as Telegram, replace the action and keep the message.
 
+## Devices
+
+Every device found gets its own Home Assistant device with a **LAN Watch** connectivity entity that is on while the device is online and off once it has been away longer than *Consider home*. The entity carries IP, MAC, hostname, vendor, first seen and last seen as attributes.
+
+Devices are linked by MAC address. If another integration already has a device with that MAC, LAN Watch attaches its entity to it, so the name and area you set there are kept. Otherwise a new device is created, and you can set its area like any other. Forgetting or ignoring a device removes it.
+
 ## Sensors
 
 Devices online, known devices, unacknowledged, last new device, last IP change and last scan. Device lists are available as attributes and are not recorded.
