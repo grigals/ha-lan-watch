@@ -30,6 +30,7 @@ IP address       HW type     Flags       HW address            Mask     Device
 192.168.1.44     0x1         0x2         00:00:00:00:00:00     *        eth0
 10.0.0.1         0x1         0x2         aa:bb:cc:dd:ee:02     *        eth1
 malformed
+not-an-ip        0x1         0x2         aa:bb:cc:dd:ee:03     *        eth0
 """
 NETWORKS = [IPv4Network("192.168.1.0/24")]
 

@@ -1,0 +1,167 @@
+"""Tests for the speed test."""
+
+from datetime import timedelta
+from typing import Any
+from unittest.mock import AsyncMock, patch
+
+from aiohttp import ClientError
+from freezegun.api import FrozenDateTimeFactory
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from custom_components.lan_watch.const import DOMAIN
+from custom_components.lan_watch.speedtest import (
+    BASE_URL,
+    DOWNLOAD_BYTES,
+    LATENCY_SAMPLES,
+    UPLOAD_BYTES,
+    SpeedtestError,
+    SpeedtestResult,
+    async_measure,
+    latency_stats,
+    mbps,
+)
+
+from .conftest import OPTIONS
+from .test_coordinator import call, setup
+
+RESULT = SpeedtestResult(download=312.5, upload=41.2, ping=11.0, jitter=1.5)
+
+
+@pytest.fixture
+def measure() -> AsyncMock:
+    """Mock the measurement."""
+    with patch(
+        "custom_components.lan_watch.speedtest.async_measure",
+        new_callable=AsyncMock,
+        return_value=RESULT,
+    ) as mock:
+        yield mock
+
+
+@pytest.fixture
+def speed_entry(hass: HomeAssistant) -> MockConfigEntry:
+    """Return an entry with a speed test every 30 minutes."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Home",
+        unique_id=OPTIONS["subnets"],
+        options={**OPTIONS, "speedtest_interval": 30},
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+def test_maths() -> None:
+    """Rates and latency statistics."""
+    assert mbps(25_000_000, 1.0) == 200.0
+    assert latency_stats([10, 12, 10, 14]) == (11.0, 2.7)
+
+
+def _mock_server(aioclient_mock: AiohttpClientMocker, download: bytes) -> None:
+    aioclient_mock.get(f"{BASE_URL}/__down?bytes=0")
+    aioclient_mock.get(f"{BASE_URL}/__down?bytes={DOWNLOAD_BYTES}", content=download)
+    aioclient_mock.post(f"{BASE_URL}/__up")
+
+
+async def test_measure(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """Latency, download and upload are measured in turn."""
+    _mock_server(aioclient_mock, bytes(200_000))
+    result = await async_measure(async_get_clientsession(hass))
+    assert result.download > 0
+    assert result.upload > 0
+    assert result.ping >= 0
+    methods = [call[0].lower() for call in aioclient_mock.mock_calls]
+    assert methods == ["get"] * (LATENCY_SAMPLES + 1) + ["post"]
+    assert len(aioclient_mock.mock_calls[-1][2]) == UPLOAD_BYTES
+
+
+async def test_measure_empty_download(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A download without data is an error, not a speed."""
+    _mock_server(aioclient_mock, b"")
+    with pytest.raises(SpeedtestError, match="Empty download"):
+        await async_measure(async_get_clientsession(hass))
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"exc": ClientError("no route")}, "no route"),
+        ({"exc": TimeoutError()}, "TimeoutError"),
+        ({"status": 429}, "429"),
+    ],
+)
+async def test_measure_error(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    kwargs: dict[str, Any],
+    message: str,
+) -> None:
+    """Connection and server errors are reported with a reason."""
+    aioclient_mock.get(f"{BASE_URL}/__down?bytes=0", **kwargs)
+    with pytest.raises(SpeedtestError, match=message):
+        await async_measure(async_get_clientsession(hass))
+
+
+async def test_scheduled(
+    hass: HomeAssistant,
+    speed_entry: MockConfigEntry,
+    scan: AsyncMock,
+    measure: AsyncMock,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The test runs at start and then at the configured interval."""
+    await setup(hass, speed_entry)
+    assert measure.call_count == 1
+    assert hass.states.get("sensor.home_download_speed").state == "312.5"
+    assert hass.states.get("sensor.home_upload_speed").state == "41.2"
+    assert hass.states.get("sensor.home_ping").state == "11.0"
+    assert hass.states.get("sensor.home_jitter").state == "1.5"
+
+    freezer.tick(timedelta(minutes=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert measure.call_count == 2
+
+
+async def test_disabled(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    scan: AsyncMock,
+    measure: AsyncMock,
+) -> None:
+    """Without an interval there are no speed test sensors or runs."""
+    await setup(hass, entry)
+    assert hass.states.get("sensor.home_download_speed") is None
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "run_speedtest")
+    measure.assert_not_called()
+
+
+async def test_action(
+    hass: HomeAssistant,
+    speed_entry: MockConfigEntry,
+    scan: AsyncMock,
+    measure: AsyncMock,
+) -> None:
+    """The action runs a test, and reports a failure."""
+    await setup(hass, speed_entry)
+    await call(hass, "run_speedtest")
+    assert measure.call_count == 2
+
+    measure.side_effect = SpeedtestError("offline")
+    with pytest.raises(HomeAssistantError, match="offline"):
+        await call(hass, "run_speedtest")
+    assert hass.states.get("sensor.home_download_speed").state == "unavailable"

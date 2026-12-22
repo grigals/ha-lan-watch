@@ -34,6 +34,7 @@ The first successful scan is the baseline: devices found are stored as known wit
 | `lan_watch_device_connected` | A known device returns (if *Connection events* is on) |
 | `lan_watch_device_disconnected` | A device has been away longer than *Consider home* (if *Connection events* is on) |
 | `lan_watch_ip_changed` | A known device changes its IP address (adds `old_ip`) |
+| `lan_watch_mac_changed` | A device returns with a new random MAC address (adds `old_mac`) |
 | `lan_watch_baseline` | The baseline is complete (`entry_id`, `site`, `count`) |
 
 Device events contain `entry_id`, `site`, `key`, `mac`, `ip`, `hostname`, `name`, `vendor`, `random_mac`, `first_seen` and `last_seen`.
@@ -64,17 +65,39 @@ max: 50
 
 To use another channel, such as Telegram, replace the action and keep the message.
 
+## Devices
+
+Every device found gets a connectivity entity under its network in LAN Watch. It is on while the device is online and off once it has been away longer than *Consider home*. It is named after the device: the name set with `lan_watch.rename_device`, otherwise the hostname, otherwise the IP address.
+
+The attributes are IP, MAC, hostname, vendor, IP history and first seen, and last seen while the device is offline.
+
+Devices are recognised by MAC address. When the IP address changes, the entity stays the same, its `ip` is updated and `ip_history` lists the last five addresses, newest last. Forgetting or ignoring a device removes its entity.
+
+### Randomised MAC addresses
+
+Phones usually keep one private MAC address per Wi-Fi network, but some change it regularly. To keep the list short:
+
+- A new random MAC address with the hostname of a known random MAC device that is not in the current scan is treated as the same device. It keeps its entity, name and history, and `lan_watch_mac_changed` is fired instead of `lan_watch_new_device`. Names many devices share, such as *iPhone*, do not count, so give phones a unique name in their settings.
+- Devices with a random MAC address are forgotten after 30 days offline, unless you named them with `lan_watch.rename_device`.
+
+For the most reliable result, turn off MAC rotation for your home Wi-Fi: *Private Wi-Fi Address → Fixed* on iPhone, or *Use device MAC* on Android.
+
 ## Sensors
 
 Devices online, known devices, unacknowledged, last new device, last IP change and last scan. Device lists are available as attributes and are not recorded.
 
 ![LAN Watch sensors](docs/sensors.png)
 
+## Speed test
+
+Set *Speed test interval* (minutes, 0 turns it off) to measure the internet connection with Cloudflare's speed test (speed.cloudflare.com). Each run transfers about 35 MB and provides download, upload, ping and jitter sensors. Enable it on one network only, since every network with an interval runs its own test from the Home Assistant host.
+
 ## Actions
 
 | Action | Effect |
 |---|---|
 | `lan_watch.scan_now` | Scan immediately |
+| `lan_watch.run_speedtest` | Run the speed test now |
 | `lan_watch.acknowledge` | Mark a device, or `all`, as known |
 | `lan_watch.rename_device` | Set or clear a friendly name |
 | `lan_watch.forget_device` | Delete a device, so it is reported as new when seen again |

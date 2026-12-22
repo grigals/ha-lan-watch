@@ -280,6 +280,30 @@ async def test_persistence(
     assert key not in hass_storage
 
 
+async def test_baseline_waits_for_devices(
+    hass: HomeAssistant, entry: MockConfigEntry, run_scan: Scan, events: list[Event]
+) -> None:
+    """A scan that only finds ignored devices is not a baseline."""
+    hass.config_entries.async_update_entry(entry, options={**OPTIONS, "ignore": B[1]})
+    await setup(hass, entry)
+    await run_scan(B)
+    assert events == []
+    await run_scan(A, B)
+    assert [(e.event_type, e.data["count"]) for e in events] == [(EVENT_BASELINE, 1)]
+
+
+async def test_forget_last_new_device(
+    hass: HomeAssistant, entry: MockConfigEntry, run_scan: Scan
+) -> None:
+    """Forgetting the last new device clears its sensor."""
+    await setup(hass, entry)
+    await run_scan(A)
+    await run_scan(A, B)
+    assert state(hass, "last_new_device").state == B[0]
+    await call(hass, "forget_device", device=B[1])
+    assert state(hass, "last_new_device").state == "unknown"
+
+
 async def test_ignore(
     hass: HomeAssistant, entry: MockConfigEntry, run_scan: Scan, events: list[Event]
 ) -> None:
