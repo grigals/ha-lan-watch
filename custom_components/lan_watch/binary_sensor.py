@@ -6,15 +6,13 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
-from homeassistant.const import MATCH_ALL
+from homeassistant.const import MATCH_ALL, Platform
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.device_registry import (
-    CONNECTION_NETWORK_MAC,
-    DeviceInfo,
-)
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import slugify
 
 from .const import DOMAIN
 from .coordinator import Device, LanWatchConfigEntry, LanWatchCoordinator
@@ -29,39 +27,38 @@ async def async_setup_entry(
 ) -> None:
     """Create an entity for every device and follow the inventory."""
     coordinator = entry.runtime_data
+    registry = er.async_get(hass)
     tracked: set[str] = set()
 
     @callback
     def _sync() -> None:
-        devices = {d.key: d for d in coordinator.known_devices}
-        if new := [d for key, d in devices.items() if key not in tracked]:
-            tracked.update(d.key for d in new)
+        devices = {d.uid: d for d in coordinator.known_devices}
+        if new := [d for uid, d in devices.items() if uid not in tracked]:
+            tracked.update(d.uid for d in new)
             async_add_entities(LanWatchDeviceSensor(coordinator, d) for d in new)
-        if gone := tracked - devices.keys():
-            tracked.difference_update(gone)
-            registry = dr.async_get(hass)
-            for key in gone:
-                if device := registry.async_get_device(
-                    identifiers={(DOMAIN, _identifier(entry.entry_id, key))}
-                ):
-                    registry.async_update_device(
-                        device.id, remove_config_entry_id=entry.entry_id
-                    )
+        for uid in tracked - devices.keys():
+            tracked.discard(uid)
+            if entity_id := registry.async_get_entity_id(
+                Platform.BINARY_SENSOR, DOMAIN, _unique_id(entry.entry_id, uid)
+            ):
+                registry.async_remove(entity_id)
+
+    # Devices may have been ignored since their entities were created.
+    known = {_unique_id(entry.entry_id, d.uid) for d in coordinator.known_devices}
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.domain == Platform.BINARY_SENSOR and entity.unique_id not in known:
+            registry.async_remove(entity.entity_id)
 
     _sync()
     entry.async_on_unload(coordinator.async_add_listener(_sync))
 
 
-def _identifier(entry_id: str, key: str) -> str:
-    return f"{entry_id}_{key}"
+def _unique_id(entry_id: str, uid: str) -> str:
+    return f"{entry_id}_{uid}_online"
 
 
 class LanWatchDeviceSensor(CoordinatorEntity[LanWatchCoordinator], BinarySensorEntity):
-    """Whether a device is on the network.
-
-    The device is linked to an existing Home Assistant device by MAC address,
-    so that its area and name follow the one the user has already set up.
-    """
+    """Whether a device is on the network."""
 
     _attr_has_entity_name = True
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
@@ -70,76 +67,47 @@ class LanWatchDeviceSensor(CoordinatorEntity[LanWatchCoordinator], BinarySensorE
 
     def __init__(self, coordinator: LanWatchCoordinator, device: Device) -> None:
         super().__init__(coordinator)
-        self._key = device.key
         entry = coordinator.config_entry
-        identifier = _identifier(entry.entry_id, device.key)
-        self._attr_unique_id = f"{identifier}_online"
-
-        self._lookup: dict[str, Any] = {"identifiers": {(DOMAIN, identifier)}}
-        info = DeviceInfo(
-            identifiers={(DOMAIN, identifier)},
-            via_device=(DOMAIN, entry.entry_id),
+        self._device = device
+        self._attr_name = device.label
+        self._attr_unique_id = _unique_id(entry.entry_id, device.uid)
+        self._attr_device_info = DeviceInfo(
+            entry_type=DeviceEntryType.SERVICE,
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
         )
-        if device.mac:
-            info["connections"] = {(CONNECTION_NETWORK_MAC, device.mac)}
-        # Do not rename or relabel a device that another integration owns.
-        self._named = not self._owned_elsewhere(coordinator, device)
-        if self._named:
-            info["name"] = device.label
-            if vendor := device.vendor:
-                info["manufacturer"] = vendor
-        self._attr_device_info = info
-
-    @staticmethod
-    def _owned_elsewhere(coordinator: LanWatchCoordinator, device: Device) -> bool:
-        if not device.mac:
-            return False
-        existing = dr.async_get(coordinator.hass).async_get_device(
-            connections={(CONNECTION_NETWORK_MAC, device.mac)}
-        )
-        return (
-            existing is not None
-            and coordinator.config_entry.entry_id not in existing.config_entries
-        )
-
-    @property
-    def _device(self) -> Device | None:
-        return self.coordinator.find_device(self._key)
-
-    @property
-    def available(self) -> bool:
-        """Return whether the device is still in the inventory."""
-        return super().available and self._device is not None
+        if not (device.name or device.hostname):
+            # The label is the IP address, which may change; entity IDs do not.
+            self.entity_id = (
+                f"{Platform.BINARY_SENSOR}.{slugify(f'{entry.title} {device.key}')}"
+            )
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        """Keep the device name in step with renames and new hostnames."""
-        device = self._device
-        if device is not None and self._named:
-            registry = dr.async_get(self.hass)
-            if (entry := registry.async_get_device(**self._lookup)) and (
-                entry.name != device.label
-            ):
-                registry.async_update_device(entry.id, name=device.label)
+        """Keep the name in step with renames, new hostnames and IP changes."""
+        self._attr_name = self._device.label
         super()._handle_coordinator_update()
 
     @property
-    def is_on(self) -> bool | None:
+    def is_on(self) -> bool:
         """Return whether the device is online."""
-        device = self._device
-        return None if device is None else self.coordinator.is_online(device)
+        return self.coordinator.is_online(self._device)
 
     @property
-    def extra_state_attributes(self) -> dict[str, Any] | None:
+    def extra_state_attributes(self) -> dict[str, Any]:
         """Return the device details."""
-        if (device := self._device) is None:
-            return None
-        return {
+        device = self._device
+        attributes = {
             "ip": device.ip,
             "mac": device.mac,
             "hostname": device.hostname,
             "vendor": device.vendor,
+            "ip_history": list(device.ip_history),
             "first_seen": device.first_seen.isoformat(),
-            "last_seen": device.last_seen.isoformat(),
             "acknowledged": device.acknowledged,
         }
+        # It changes with every scan while online, and each change is recorded as
+        # a new state, even though the attributes themselves are not.
+        if not self.is_on:
+            attributes["last_seen"] = device.last_seen.isoformat()
+        return attributes

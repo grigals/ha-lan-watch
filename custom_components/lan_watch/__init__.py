@@ -1,8 +1,9 @@
 """The LAN Watch integration."""
 
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
@@ -25,6 +26,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LanWatchConfigEntry) -> 
     await coordinator.async_load()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _remove_old_devices(hass, entry)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     # A scan can take over a minute, so it must not hold up startup.
     entry.async_create_background_task(
@@ -48,6 +50,22 @@ async def async_unload_entry(hass: HomeAssistant, entry: LanWatchConfigEntry) ->
 async def async_remove_entry(hass: HomeAssistant, entry: LanWatchConfigEntry) -> None:
     """Delete the inventory of a removed network."""
     await get_store(hass, entry.entry_id).async_remove()
+
+
+@callback
+def _remove_old_devices(hass: HomeAssistant, entry: LanWatchConfigEntry) -> None:
+    """Remove the per-device entries of 0.4.0b1, whose entities have moved."""
+    registry = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
+        if (DOMAIN, entry.entry_id) in device.identifiers:
+            continue
+        if hasattr(registry, "async_get_devices"):
+            registry.async_remove_device(device.id)
+        else:
+            # Before Home Assistant 2026.8, integrations could share a device.
+            registry.async_update_device(
+                device.id, remove_config_entry_id=entry.entry_id
+            )
 
 
 async def _async_reload(hass: HomeAssistant, entry: LanWatchConfigEntry) -> None:

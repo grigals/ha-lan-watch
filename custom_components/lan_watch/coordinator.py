@@ -1,12 +1,13 @@
 """Scan coordinator and device inventory for LAN Watch."""
 
 import asyncio
-from dataclasses import asdict, dataclass, field, replace
-from datetime import datetime, timedelta
+from dataclasses import replace
+from datetime import timedelta
 from ipaddress import IPv4Address, IPv4Network
 import logging
 from time import monotonic
-from typing import Any, Final, Self
+from typing import Any, Final
+from uuid import uuid4
 
 import aiooui
 
@@ -31,10 +32,12 @@ from .const import (
     EVENT_CONNECTED,
     EVENT_DISCONNECTED,
     EVENT_IP_CHANGED,
+    EVENT_MAC_CHANGED,
     EVENT_NEW_DEVICE,
     METHOD_TCP,
     STORAGE_VERSION,
 )
+from .models import Device, IpChange, ScanInfo
 from .names import NameResolver, mdns_names
 from .scanner import (
     ArpScanner,
@@ -52,97 +55,13 @@ from .speedtest import SpeedtestCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-IP_HISTORY_SIZE: Final = 5
 SAVE_DELAY: Final = 5
+# Phones may use a new random MAC address every few weeks.
+RANDOM_MAC_KEEP: Final = timedelta(days=30)
+# Default names that many devices share, so they do not identify one.
+GENERIC_HOSTNAMES: Final = {"android", "ipad", "iphone", "localhost", "unknown"}
 
 type LanWatchConfigEntry = ConfigEntry[LanWatchCoordinator]
-
-
-@dataclass(slots=True, kw_only=True)
-class Device:
-    """A device in the inventory."""
-
-    mac: str | None
-    ip: str
-    ip_history: list[str] = field(default_factory=list)
-    hostname: str | None = None
-    dns_checked_ip: str | None = None
-    name: str | None = None
-    random_mac: bool = False
-    acknowledged: bool = False
-    first_seen: datetime
-    last_seen: datetime
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Self:
-        """Create a device from stored data."""
-        return cls(
-            **{
-                **data,
-                "first_seen": datetime.fromisoformat(data["first_seen"]),
-                "last_seen": datetime.fromisoformat(data["last_seen"]),
-            }
-        )
-
-    def as_dict(self) -> dict[str, Any]:
-        """Return a JSON serialisable representation."""
-        return {
-            **asdict(self),
-            "first_seen": self.first_seen.isoformat(),
-            "last_seen": self.last_seen.isoformat(),
-        }
-
-    @property
-    def key(self) -> str:
-        """Return the device identity."""
-        return Host(self.ip, self.mac).key
-
-    @property
-    def label(self) -> str:
-        """Return the display name."""
-        return self.name or self.hostname or self.ip
-
-    @property
-    def vendor(self) -> str | None:
-        """Return the manufacturer. Randomised MACs do not have one."""
-        if self.mac is None or self.random_mac:
-            return None
-        return aiooui.get_vendor(self.mac)
-
-    def set_ip(self, ip: str) -> None:
-        """Set the current IP, keeping the last distinct addresses."""
-        self.ip = ip
-        history = [item for item in self.ip_history if item != ip]
-        self.ip_history = [*history, ip][-IP_HISTORY_SIZE:]
-
-
-@dataclass(frozen=True, slots=True)
-class IpChange:
-    """An IP address change of a device."""
-
-    key: str
-    old_ip: str
-    new_ip: str
-    changed: datetime
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Self:
-        """Create a change from stored data."""
-        return cls(**{**data, "changed": datetime.fromisoformat(data["changed"])})
-
-    def as_dict(self) -> dict[str, Any]:
-        """Return a JSON serialisable representation."""
-        return {**asdict(self), "changed": self.changed.isoformat()}
-
-
-@dataclass(frozen=True, slots=True)
-class ScanInfo:
-    """Details of the last completed scan."""
-
-    finished: datetime
-    duration: float
-    hosts_scanned: int
-    method: str
 
 
 class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
@@ -311,9 +230,17 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
             return
         now = dt_util.utcnow()
         events: list[tuple[str, Device, dict[str, str]]] = []
+        uids = {device.uid for device in self._devices.values()}
 
         for key, host in hosts.items():
-            if (device := self._devices.get(key)) is None:
+            device = self._devices.get(key)
+            if device is None and (
+                device := self._find_previous(host, hostnames.get(key), hosts)
+            ):
+                old_mac = device.mac or ""
+                self._change_mac(device, key)
+                events.append((EVENT_MAC_CHANGED, device, {"old_mac": old_mac}))
+            if device is None:
                 device = self._devices[key] = Device(
                     mac=host.mac,
                     ip=host.ip,
@@ -321,6 +248,7 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
                     acknowledged=baseline,
                     first_seen=now,
                     last_seen=now,
+                    uid=uuid4().hex if key in uids else key,
                 )
                 if not baseline:
                     self._last_new_key = key
@@ -345,6 +273,15 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
                 self._online.discard(key)
                 events.append((EVENT_DISCONNECTED, device, {}))
 
+        for device in list(self._devices.values()):
+            if (
+                device.random_mac
+                and device.name is None
+                and device.key not in self._online
+                and now - device.last_seen > RANDOM_MAC_KEEP
+            ):
+                self._drop(device)
+
         self._baseline_done = True
         self._schedule_save()
 
@@ -356,6 +293,46 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
         for event, device, extra in events:
             if event not in optional or self._connection_events:
                 self.hass.bus.async_fire(event, {**self._event_data(device), **extra})
+
+    def _find_previous(
+        self, host: Host, hostname: str | None, hosts: dict[str, Host]
+    ) -> Device | None:
+        """Return the device that now uses a new random MAC address, if any.
+
+        Only an unambiguous hostname counts, since a wrong match would hide a
+        new device.
+        """
+        if not is_random_mac(host.mac) or not hostname:
+            return None
+        name = hostname.lower()
+        if name.partition(".")[0] in GENERIC_HOSTNAMES:
+            return None
+        matches = [
+            device
+            for device in self._devices.values()
+            if device.hostname and device.hostname.lower() == name
+        ]
+        if len(matches) != 1:
+            return None
+        device = matches[0]
+        if not device.random_mac or device.key in hosts or self._is_ignored(device):
+            return None
+        return device
+
+    @callback
+    def _change_mac(self, device: Device, mac: str) -> None:
+        """Move a device to a new MAC address."""
+        old = device.key
+        del self._devices[old]
+        device.mac = mac
+        self._devices[mac] = device
+        if old in self._online:
+            self._online.remove(old)
+            self._online.add(mac)
+        if self._last_new_key == old:
+            self._last_new_key = mac
+        if self._last_ip_change and self._last_ip_change.key == old:
+            self._last_ip_change = replace(self._last_ip_change, key=mac)
 
     def is_online(self, device: Device) -> bool:
         """Return whether a device was seen within the consider-home time."""
@@ -386,6 +363,11 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
     @callback
     def forget(self, device: Device) -> None:
         """Remove a device from the inventory."""
+        self._drop(device)
+        self._changed()
+
+    @callback
+    def _drop(self, device: Device) -> None:
         self._devices.pop(device.key, None)
         self._online.discard(device.key)
         if self._last_new_key == device.key:
@@ -393,7 +375,6 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
         if self._last_ip_change and self._last_ip_change.key == device.key:
             self._last_ip_change = None
         self._names_tried.discard(device.key)
-        self._changed()
 
     @callback
     def reset_baseline(self) -> None:
