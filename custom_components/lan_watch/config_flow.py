@@ -48,19 +48,13 @@ from .const import (
 from .scanner import IgnoreList, SubnetError, format_subnets, parse_subnets
 
 
-def _seconds(minimum: int, maximum: int) -> vol.All:
-    return vol.All(
-        NumberSelector(
-            NumberSelectorConfig(
-                min=minimum,
-                max=maximum,
-                step=1,
-                unit_of_measurement="s",
-                mode=NumberSelectorMode.BOX,
-            )
-        ),
-        vol.Coerce(int),
+def _number(minimum: int, maximum: int, unit: str | None = None) -> vol.All:
+    config = NumberSelectorConfig(
+        min=minimum, max=maximum, step=1, mode=NumberSelectorMode.BOX
     )
+    if unit:
+        config["unit_of_measurement"] = unit
+    return vol.All(NumberSelector(config), vol.Coerce(int))
 
 
 OPTIONS_SCHEMA = vol.Schema(
@@ -69,39 +63,20 @@ OPTIONS_SCHEMA = vol.Schema(
         vol.Required(CONF_METHOD, default=METHOD_ARP): SelectSelector(
             SelectSelectorConfig(options=METHODS, translation_key=CONF_METHOD)
         ),
-        vol.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): _seconds(
-            MIN_SCAN_INTERVAL, MAX_SCAN_INTERVAL
+        vol.Required(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL): _number(
+            MIN_SCAN_INTERVAL, MAX_SCAN_INTERVAL, "s"
         ),
-        vol.Required(CONF_CONSIDER_HOME, default=DEFAULT_CONSIDER_HOME): _seconds(
-            0, MAX_CONSIDER_HOME
+        vol.Required(CONF_CONSIDER_HOME, default=DEFAULT_CONSIDER_HOME): _number(
+            0, MAX_CONSIDER_HOME, "s"
         ),
         vol.Required(CONF_CONNECTION_EVENTS, default=False): BooleanSelector(),
-        vol.Required(CONF_MAX_HOSTS, default=DEFAULT_MAX_HOSTS): vol.All(
-            NumberSelector(
-                NumberSelectorConfig(
-                    min=MIN_MAX_HOSTS,
-                    max=MAX_MAX_HOSTS,
-                    step=1,
-                    mode=NumberSelectorMode.BOX,
-                )
-            ),
-            vol.Coerce(int),
+        vol.Required(CONF_MAX_HOSTS, default=DEFAULT_MAX_HOSTS): _number(
+            MIN_MAX_HOSTS, MAX_MAX_HOSTS
         ),
         vol.Optional(CONF_IGNORE): TextSelector(),
         vol.Required(
             CONF_SPEEDTEST_INTERVAL, default=DEFAULT_SPEEDTEST_INTERVAL
-        ): vol.All(
-            NumberSelector(
-                NumberSelectorConfig(
-                    min=0,
-                    max=MAX_SPEEDTEST_INTERVAL,
-                    step=1,
-                    unit_of_measurement="min",
-                    mode=NumberSelectorMode.BOX,
-                )
-            ),
-            vol.Coerce(int),
-        ),
+        ): _number(0, MAX_SPEEDTEST_INTERVAL, "min"),
     }
 )
 USER_SCHEMA = vol.Schema(

@@ -1,22 +1,31 @@
 """Tests for the speed test."""
 
 from datetime import timedelta
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
+from aiohttp import ClientError
 from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
 )
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from custom_components.lan_watch.const import DOMAIN
 from custom_components.lan_watch.speedtest import (
+    BASE_URL,
+    DOWNLOAD_BYTES,
+    LATENCY_SAMPLES,
+    UPLOAD_BYTES,
     SpeedtestError,
     SpeedtestResult,
+    async_measure,
     latency_stats,
     mbps,
 )
@@ -55,6 +64,55 @@ def test_maths() -> None:
     """Rates and latency statistics."""
     assert mbps(25_000_000, 1.0) == 200.0
     assert latency_stats([10, 12, 10, 14]) == (11.0, 2.7)
+
+
+def _mock_server(aioclient_mock: AiohttpClientMocker, download: bytes) -> None:
+    aioclient_mock.get(f"{BASE_URL}/__down?bytes=0")
+    aioclient_mock.get(f"{BASE_URL}/__down?bytes={DOWNLOAD_BYTES}", content=download)
+    aioclient_mock.post(f"{BASE_URL}/__up")
+
+
+async def test_measure(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """Latency, download and upload are measured in turn."""
+    _mock_server(aioclient_mock, bytes(200_000))
+    result = await async_measure(async_get_clientsession(hass))
+    assert result.download > 0
+    assert result.upload > 0
+    assert result.ping >= 0
+    methods = [call[0].lower() for call in aioclient_mock.mock_calls]
+    assert methods == ["get"] * (LATENCY_SAMPLES + 1) + ["post"]
+    assert len(aioclient_mock.mock_calls[-1][2]) == UPLOAD_BYTES
+
+
+async def test_measure_empty_download(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A download without data is an error, not a speed."""
+    _mock_server(aioclient_mock, b"")
+    with pytest.raises(SpeedtestError, match="Empty download"):
+        await async_measure(async_get_clientsession(hass))
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"exc": ClientError("no route")}, "no route"),
+        ({"exc": TimeoutError()}, "TimeoutError"),
+        ({"status": 429}, "429"),
+    ],
+)
+async def test_measure_error(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    kwargs: dict[str, Any],
+    message: str,
+) -> None:
+    """Connection and server errors are reported with a reason."""
+    aioclient_mock.get(f"{BASE_URL}/__down?bytes=0", **kwargs)
+    with pytest.raises(SpeedtestError, match=message):
+        await async_measure(async_get_clientsession(hass))
 
 
 async def test_scheduled(

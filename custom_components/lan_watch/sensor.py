@@ -20,7 +20,10 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.helpers.update_coordinator import (
+    CoordinatorEntity,
+    DataUpdateCoordinator,
+)
 
 from .const import DOMAIN
 from .coordinator import Device, LanWatchConfigEntry, LanWatchCoordinator
@@ -202,56 +205,32 @@ async def async_setup_entry(
         )
 
 
-def _service_device(entry: LanWatchConfigEntry) -> DeviceInfo:
-    return DeviceInfo(
-        entry_type=DeviceEntryType.SERVICE,
-        identifiers={(DOMAIN, entry.entry_id)},
-        name=entry.title,
-    )
-
-
-class LanWatchSpeedtestSensor(CoordinatorEntity[SpeedtestCoordinator], SensorEntity):
-    """A speed test result."""
+class LanWatchBaseSensor[C: DataUpdateCoordinator[Any], D: SensorEntityDescription](
+    CoordinatorEntity[C], SensorEntity
+):
+    """A sensor on the service device of a network."""
 
     _attr_has_entity_name = True
-    entity_description: SpeedtestSensorDescription
+    entity_description: D
 
-    def __init__(
-        self,
-        coordinator: SpeedtestCoordinator,
-        description: SpeedtestSensorDescription,
-    ) -> None:
+    def __init__(self, coordinator: C, description: D) -> None:
         super().__init__(coordinator)
         entry = coordinator.config_entry
         self.entity_description = description
         self._attr_unique_id = f"{entry.entry_id}_{description.key}"
-        self._attr_device_info = _service_device(entry)
-
-    @property
-    def native_value(self) -> float | None:
-        """Return the state."""
-        if (result := self.coordinator.data) is None:
-            return None
-        return self.entity_description.value_fn(result)
+        self._attr_device_info = DeviceInfo(
+            entry_type=DeviceEntryType.SERVICE,
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+        )
 
 
-class LanWatchSensor(CoordinatorEntity[LanWatchCoordinator], SensorEntity):
-    """A LAN Watch sensor."""
+class LanWatchSensor(
+    LanWatchBaseSensor[LanWatchCoordinator, LanWatchSensorDescription]
+):
+    """A sensor about the inventory of a network."""
 
-    _attr_has_entity_name = True
     _unrecorded_attributes = frozenset({MATCH_ALL})
-    entity_description: LanWatchSensorDescription
-
-    def __init__(
-        self,
-        coordinator: LanWatchCoordinator,
-        description: LanWatchSensorDescription,
-    ) -> None:
-        super().__init__(coordinator)
-        entry = coordinator.config_entry
-        self.entity_description = description
-        self._attr_unique_id = f"{entry.entry_id}_{description.key}"
-        self._attr_device_info = _service_device(entry)
 
     @property
     def native_value(self) -> Value:
@@ -262,3 +241,16 @@ class LanWatchSensor(CoordinatorEntity[LanWatchCoordinator], SensorEntity):
     def extra_state_attributes(self) -> Attributes:
         """Return the attributes."""
         return self.entity_description.attributes_fn(self.coordinator)
+
+
+class LanWatchSpeedtestSensor(
+    LanWatchBaseSensor[SpeedtestCoordinator, SpeedtestSensorDescription]
+):
+    """A speed test result."""
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the state."""
+        if (result := self.coordinator.data) is None:
+            return None
+        return self.entity_description.value_fn(result)
