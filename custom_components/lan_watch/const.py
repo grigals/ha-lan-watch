@@ -31,6 +31,7 @@ EVENT_BASELINE: Final = "lan_watch_baseline"
 EVENT_CONNECTED: Final = "lan_watch_device_connected"
 EVENT_DISCONNECTED: Final = "lan_watch_device_disconnected"
 EVENT_IP_CHANGED: Final = "lan_watch_ip_changed"
+EVENT_MAC_CHANGED: Final = "lan_watch_mac_changed"
 EVENT_NEW_DEVICE: Final = "lan_watch_new_device"
 
 STORAGE_VERSION: Final = 1

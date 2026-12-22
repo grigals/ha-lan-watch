@@ -82,9 +82,6 @@
     }
   },
   "entity": {
-    "binary_sensor": {
-      "device_online": { "name": "LAN Watch" }
-    },
     "sensor": {
       "devices_online": { "name": "Devices online" },
       "known_devices": { "name": "Known devices" },
