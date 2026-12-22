@@ -10,7 +10,7 @@ import re
 import socket
 from typing import Final, Protocol, Self
 
-MAX_HOSTS: Final = 1024
+from .const import DEFAULT_MAX_HOSTS
 
 ARP_TABLE: Final = Path("/proc/net/arp")
 ARP_FLAG_COMPLETE: Final = 0x2
@@ -113,7 +113,7 @@ def host_count(network: IPv4Network) -> int:
     return total if network.prefixlen >= 31 else total - 2
 
 
-def parse_subnets(text: str, max_hosts: int = MAX_HOSTS) -> list[IPv4Network]:
+def parse_subnets(text: str, max_hosts: int = DEFAULT_MAX_HOSTS) -> list[IPv4Network]:
     """Parse comma separated IPv4 CIDRs into a sorted, merged list."""
     networks: list[IPv4Network] = []
     for item in _split(text):
