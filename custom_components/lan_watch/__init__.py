@@ -6,7 +6,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN
+from .const import DOMAIN, GROUP_DEVICES, GROUP_SPEEDTEST
 from .coordinator import LanWatchConfigEntry, LanWatchCoordinator, get_store
 from .services import async_setup_services
 
@@ -26,7 +26,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LanWatchConfigEntry) -> 
     await coordinator.async_load()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    _remove_old_devices(hass, entry)
+    _remove_unused_devices(hass, entry)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     # A scan can take over a minute, so it must not hold up startup.
     entry.async_create_background_task(
@@ -53,11 +53,14 @@ async def async_remove_entry(hass: HomeAssistant, entry: LanWatchConfigEntry) ->
 
 
 @callback
-def _remove_old_devices(hass: HomeAssistant, entry: LanWatchConfigEntry) -> None:
-    """Remove the per-device entries of 0.4.0b1, whose entities have moved."""
+def _remove_unused_devices(hass: HomeAssistant, entry: LanWatchConfigEntry) -> None:
+    """Remove the devices of 0.4.0b1, and the speed test if it is turned off."""
+    used = {(DOMAIN, entry.entry_id), (DOMAIN, f"{entry.entry_id}{GROUP_DEVICES}")}
+    if entry.runtime_data.speedtest:
+        used.add((DOMAIN, f"{entry.entry_id}{GROUP_SPEEDTEST}"))
     registry = dr.async_get(hass)
     for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
-        if (DOMAIN, entry.entry_id) in device.identifiers:
+        if used & device.identifiers:
             continue
         if hasattr(registry, "async_get_devices"):
             registry.async_remove_device(device.id)

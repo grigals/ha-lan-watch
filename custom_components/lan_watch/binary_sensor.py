@@ -14,7 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import slugify
 
-from .const import DOMAIN
+from .const import DOMAIN, GROUP_DEVICES
 from .coordinator import Device, LanWatchConfigEntry, LanWatchCoordinator
 
 PARALLEL_UPDATES = 0
@@ -73,14 +73,12 @@ class LanWatchDeviceSensor(CoordinatorEntity[LanWatchCoordinator], BinarySensorE
         self._attr_unique_id = _unique_id(entry.entry_id, device.uid)
         self._attr_device_info = DeviceInfo(
             entry_type=DeviceEntryType.SERVICE,
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
+            identifiers={(DOMAIN, f"{entry.entry_id}{GROUP_DEVICES}")},
+            name=f"{entry.title} devices",
         )
-        if not (device.name or device.hostname):
-            # The label is the IP address, which may change; entity IDs do not.
-            self.entity_id = (
-                f"{Platform.BINARY_SENSOR}.{slugify(f'{entry.title} {device.key}')}"
-            )
+        # Not the IP address, which may change, while entity IDs do not.
+        name = device.name or device.hostname or device.key
+        self.entity_id = f"{Platform.BINARY_SENSOR}.{slugify(f'{entry.title} {name}')}"
 
     @callback
     def _handle_coordinator_update(self) -> None:
