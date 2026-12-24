@@ -1,4 +1,4 @@
-"""Per-device online/offline sensors for LAN Watch."""
+"""Device and internet connectivity sensors for LAN Watch."""
 
 from typing import Any
 
@@ -16,6 +16,7 @@ from homeassistant.util import slugify
 
 from .const import DOMAIN, GROUP_DEVICES
 from .coordinator import Device, LanWatchConfigEntry, LanWatchCoordinator
+from .internet import InternetCoordinator
 
 PARALLEL_UPDATES = 0
 
@@ -25,7 +26,7 @@ async def async_setup_entry(
     entry: LanWatchConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Create an entity for every device and follow the inventory."""
+    """Create the internet entity and one for every device in the inventory."""
     coordinator = entry.runtime_data
     registry = er.async_get(hass)
     tracked: set[str] = set()
@@ -45,6 +46,10 @@ async def async_setup_entry(
 
     # Devices may have been ignored since their entities were created.
     known = {_unique_id(entry.entry_id, d.uid) for d in coordinator.known_devices}
+    if coordinator.internet:
+        internet = LanWatchInternetSensor(coordinator.internet)
+        known.add(internet.unique_id)
+        async_add_entities([internet])
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
         if entity.domain == Platform.BINARY_SENSOR and entity.unique_id not in known:
             registry.async_remove(entity.entity_id)
@@ -55,6 +60,31 @@ async def async_setup_entry(
 
 def _unique_id(entry_id: str, uid: str) -> str:
     return f"{entry_id}_{uid}_online"
+
+
+class LanWatchInternetSensor(
+    CoordinatorEntity[InternetCoordinator], BinarySensorEntity
+):
+    """Whether the internet can be reached."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_translation_key = "internet"
+
+    def __init__(self, coordinator: InternetCoordinator) -> None:
+        super().__init__(coordinator)
+        entry = coordinator.config_entry
+        self._attr_unique_id = f"{entry.entry_id}_internet"
+        self._attr_device_info = DeviceInfo(
+            entry_type=DeviceEntryType.SERVICE,
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+        )
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return whether the internet can be reached."""
+        return self.coordinator.data
 
 
 class LanWatchDeviceSensor(CoordinatorEntity[LanWatchCoordinator], BinarySensorEntity):

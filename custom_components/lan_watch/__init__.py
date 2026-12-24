@@ -32,6 +32,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: LanWatchConfigEntry) -> 
     entry.async_create_background_task(
         hass, coordinator.async_refresh(), f"{DOMAIN} initial scan"
     )
+    if coordinator.internet:
+        entry.async_create_background_task(
+            hass, coordinator.internet.async_refresh(), f"{DOMAIN} internet check"
+        )
     if coordinator.speedtest:
         entry.async_create_background_task(
             hass, coordinator.speedtest.async_refresh(), f"{DOMAIN} speed test"

@@ -1,7 +1,8 @@
 {
   "entity": {
     "binary_sensor": {
-      "device_online": { "default": "mdi:lan-disconnect", "state": { "on": "mdi:lan-connect" } }
+      "device_online": { "default": "mdi:lan-disconnect", "state": { "on": "mdi:lan-connect" } },
+      "internet": { "default": "mdi:web-off", "state": { "on": "mdi:web" } }
     },
     "sensor": {
       "devices_online": { "default": "mdi:lan-connect" },
