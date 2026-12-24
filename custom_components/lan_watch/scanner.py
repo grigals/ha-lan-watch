@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from ipaddress import IPv4Address, IPv4Network, collapse_addresses
 from itertools import batched
@@ -19,6 +20,9 @@ ARP_SETTLE_DELAY: Final = 2.0
 # Datagrams awaiting address resolution count against the socket send buffer,
 # so each socket only carries a limited number of them.
 ARP_HOSTS_PER_SOCKET: Final = 128
+# The kernel keeps about 1000 addresses, answered or not, and silently ignores
+# the rest. Larger networks are therefore scanned in parts.
+ARP_HOSTS_PER_PASS: Final = 256
 DISCARD_PORT: Final = 9
 
 TCP_PORTS: Final = (
@@ -26,6 +30,14 @@ TCP_PORTS: Final = (
 )  # fmt: skip
 TCP_PARALLEL_HOSTS: Final = 16
 TCP_TIMEOUT: Final = 1.0
+
+PING_PASSES: Final = 2
+PING_HOSTS_PER_BURST: Final = 64
+PING_BURST_DELAY: Final = 0.05
+PING_TIMEOUT: Final = 1.5
+# Echo request with sequence number 1. The kernel fills in the identifier and
+# the checksum.
+PING_REQUEST: Final = b"\x08\x00\x00\x00\x00\x00\x00\x01"
 
 _INVALID_MACS: Final = {"00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff"}
 
@@ -201,20 +213,35 @@ class ArpScanner:
 
     async def async_scan(self) -> dict[str, Host]:
         """Scan the networks."""
-        await asyncio.to_thread(_send_probes, self._hosts)
-        await asyncio.sleep(ARP_PASS_DELAY)
-        await asyncio.to_thread(_send_probes, self._hosts)
-        await asyncio.sleep(ARP_SETTLE_DELAY)
+        table: dict[str, str] = {}
+        error: ScanError | None = None
+        sent = False
+        for hosts in batched(self._hosts, ARP_HOSTS_PER_PASS):
+            try:
+                await asyncio.to_thread(_send_probes, hosts)
+                await asyncio.sleep(ARP_PASS_DELAY)
+                await asyncio.to_thread(_send_probes, hosts)
+            except ScanError as err:
+                # Other parts may belong to a network that is reachable.
+                error = err
+                continue
+            sent = True
+            await asyncio.sleep(ARP_SETTLE_DELAY)
+            table |= await self._async_read_table()
+        if error and not sent:
+            raise error
+        return _by_key(Host(ip, mac) for ip, mac in table.items())
+
+    async def _async_read_table(self) -> dict[str, str]:
         try:
             text = await asyncio.to_thread(ARP_TABLE.read_text)
         except OSError as err:
             raise ScanError(f"Unable to read {ARP_TABLE}: {err}") from err
-        table = parse_arp_table(text, self._networks)
-        return _by_key(Host(ip, mac) for ip, mac in table.items())
+        return parse_arp_table(text, self._networks)
 
 
 class TcpScanner:
-    """Discover hosts on routed networks by probing common TCP ports."""
+    """Discover hosts on routed networks by ping and common TCP ports."""
 
     def __init__(self, networks: list[IPv4Network]) -> None:
         self._networks = networks
@@ -222,9 +249,12 @@ class TcpScanner:
 
     async def async_scan(self) -> dict[str, Host]:
         """Scan the networks."""
+        answered = await _async_ping(self._hosts)
         semaphore = asyncio.Semaphore(TCP_PARALLEL_HOSTS)
 
         async def probe(ip: str) -> bool:
+            if ip in answered:
+                return True
             async with semaphore:
                 return await _is_alive(ip)
 
@@ -242,6 +272,41 @@ class TcpScanner:
         except OSError:
             return {}
         return parse_arp_table(text, self._networks)
+
+
+async def _async_ping(hosts: list[str]) -> set[str]:
+    """Return the hosts that answer a ping, or none if ping is not permitted."""
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_ICMP)
+    except OSError:
+        return set()
+    loop = asyncio.get_running_loop()
+    answered: set[str] = set()
+
+    def receive() -> None:
+        try:
+            data, (ip, _) = sock.recvfrom(1024)
+        except OSError:
+            return
+        if data[:1] == b"\x00":  # Echo reply
+            answered.add(ip)
+
+    with sock:
+        sock.setblocking(False)
+        loop.add_reader(sock, receive)
+        try:
+            for _ in range(PING_PASSES):
+                pending = [host for host in hosts if host not in answered]
+                for burst in batched(pending, PING_HOSTS_PER_BURST):
+                    for host in burst:
+                        # Unreachable hosts are left to the TCP probes.
+                        with suppress(OSError):
+                            sock.sendto(PING_REQUEST, (host, 0))
+                    await asyncio.sleep(PING_BURST_DELAY)
+                await asyncio.sleep(PING_TIMEOUT)
+        finally:
+            loop.remove_reader(sock)
+    return answered.intersection(hosts)
 
 
 async def _is_alive(ip: str) -> bool:

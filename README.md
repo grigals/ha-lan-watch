@@ -22,7 +22,9 @@ Add one entry per network.
 | Method | Use for | Identity |
 |---|---|---|
 | ARP | Networks directly attached to the Home Assistant host. Containers need host networking. | MAC address |
-| TCP | Routed networks, such as a remote site over VPN. Finds only hosts that answer on common ports. | MAC address if visible, otherwise IP address |
+| TCP | Routed networks, such as a remote site over VPN. Finds hosts that answer a ping or on common ports. | MAC address if visible, otherwise IP address |
+
+ARP scans cover 256 addresses at a time, which takes about 4 seconds, so a /24 takes 4 seconds and a /21 about 30.
 
 The first successful scan is the baseline: devices found are stored as known without individual events. The Home Assistant host itself is not listed in ARP mode.
 
