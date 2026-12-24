@@ -54,7 +54,12 @@ async def test_user_flow(hass: HomeAssistant, scan: AsyncMock) -> None:
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {"name": "Home", "subnets": "192.168.1.7/24", "speedtest_interval": 0},
+        {
+            "name": "Home",
+            "subnets": "192.168.1.7/24",
+            "internet_interval": 0,
+            "speedtest_interval": 0,
+        },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Home"
@@ -62,6 +67,7 @@ async def test_user_flow(hass: HomeAssistant, scan: AsyncMock) -> None:
     assert result["options"] == {
         **OPTIONS,
         "connection_events": False,
+        "internet_interval": 0,
         "speedtest_interval": 0,
     }
     assert result["result"].unique_id == "192.168.1.0/24"
@@ -126,6 +132,7 @@ async def test_options(
         **OPTIONS,
         "subnets": "10.0.0.0/24",
         "scan_interval": 60,
+        "internet_interval": 0,
         "speedtest_interval": 0,
     }
     result = await options.async_configure(result["flow_id"], new)

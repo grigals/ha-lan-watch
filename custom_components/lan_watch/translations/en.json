@@ -10,6 +10,7 @@
           "scan_interval": "Scan interval",
           "consider_home": "Consider home",
           "connection_events": "Connection events",
+          "internet_interval": "Internet check interval",
           "max_hosts": "Host limit",
           "ignore": "Ignore list",
           "speedtest_interval": "Speed test interval"
@@ -21,6 +22,7 @@
           "scan_interval": "Time between scans.",
           "consider_home": "A device counts as online if it was seen within this time.",
           "connection_events": "Also fire an event whenever a known device connects or disconnects.",
+          "internet_interval": "Seconds between checks whether the internet can be reached (8.8.8.8, then 1.1.1.1). 0 turns it off. Enable it on one network only.",
           "max_hosts": "Most hosts the subnets may contain (a /21 has 2046). Larger networks take longer to scan.",
           "ignore": "Comma separated MAC addresses, IP addresses or CIDRs that are never reported.",
           "speedtest_interval": "Minutes between Cloudflare speed tests of the internet connection. 0 turns it off. Each test transfers about 35 MB."
@@ -47,6 +49,7 @@
           "scan_interval": "Scan interval",
           "consider_home": "Consider home",
           "connection_events": "Connection events",
+          "internet_interval": "Internet check interval",
           "max_hosts": "Host limit",
           "ignore": "Ignore list",
           "speedtest_interval": "Speed test interval"
@@ -57,6 +60,7 @@
           "scan_interval": "Time between scans.",
           "consider_home": "A device counts as online if it was seen within this time.",
           "connection_events": "Also fire an event whenever a known device connects or disconnects.",
+          "internet_interval": "Seconds between checks whether the internet can be reached (8.8.8.8, then 1.1.1.1). 0 turns it off. Enable it on one network only.",
           "max_hosts": "Most hosts the subnets may contain (a /21 has 2046). Larger networks take longer to scan.",
           "ignore": "Comma separated MAC addresses, IP addresses or CIDRs that are never reported.",
           "speedtest_interval": "Minutes between Cloudflare speed tests of the internet connection. 0 turns it off. Each test transfers about 35 MB."
@@ -82,6 +86,9 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "internet": { "name": "Internet" }
+    },
     "sensor": {
       "devices_online": { "name": "Devices online" },
       "known_devices": { "name": "Known devices" },

@@ -88,6 +88,12 @@ Devices online, known devices, unacknowledged, last new device, last IP change a
 
 ![LAN Watch sensors](docs/sensors.png)
 
+## Internet
+
+The *Internet* connectivity entity is on while the internet can be reached, so its history shows every drop. Every *Internet check interval* (seconds, 10 by default, 0 turns it off) the Home Assistant host opens a TCP connection to 8.8.8.8, and to 1.1.1.1 if that fails. It is off when neither answers within 3 seconds. Drops shorter than the interval can be missed. Checking every 10 seconds uses a few MB a day.
+
+Networks added before this option existed have it off until you save their options. Enable it on one network only, since the check always runs from the Home Assistant host.
+
 ## Speed test
 
 Set *Speed test interval* (minutes, 0 turns it off) to measure the internet connection with Cloudflare's speed test (speed.cloudflare.com). Each run transfers about 35 MB and provides download, upload, ping and jitter sensors. Enable it on one network only, since every network with an interval runs its own test from the Home Assistant host.

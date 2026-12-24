@@ -48,6 +48,17 @@ def mdns() -> Generator[dict[str, str]]:
         yield names
 
 
+@pytest.fixture(autouse=True)
+def internet() -> Generator[AsyncMock]:
+    """Mock the internet check."""
+    with patch(
+        "custom_components.lan_watch.internet.async_check_internet",
+        new_callable=AsyncMock,
+        return_value=True,
+    ) as mock:
+        yield mock
+
+
 @pytest.fixture
 def scan() -> Generator[AsyncMock]:
     """Mock the ARP scan."""
