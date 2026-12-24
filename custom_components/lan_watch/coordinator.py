@@ -23,6 +23,7 @@ from .const import (
     CONF_CONNECTION_EVENTS,
     CONF_CONSIDER_HOME,
     CONF_IGNORE,
+    CONF_INTERNET_INTERVAL,
     CONF_MAX_HOSTS,
     CONF_SPEEDTEST_INTERVAL,
     CONF_SUBNETS,
@@ -37,6 +38,7 @@ from .const import (
     METHOD_TCP,
     STORAGE_VERSION,
 )
+from .internet import InternetCoordinator
 from .models import Device, IpChange, ScanInfo
 from .names import NameResolver, mdns_names
 from .scanner import (
@@ -88,6 +90,11 @@ class LanWatchCoordinator(DataUpdateCoordinator[ScanInfo | None]):
         self._connection_events: bool = options[CONF_CONNECTION_EVENTS]
         self._ignore = IgnoreList.parse(options.get(CONF_IGNORE, ""))
 
+        self.internet = (
+            InternetCoordinator(hass, entry)
+            if options.get(CONF_INTERNET_INTERVAL, 0) > 0
+            else None
+        )
         self.speedtest = (
             SpeedtestCoordinator(hass, entry)
             if options.get(CONF_SPEEDTEST_INTERVAL, 0) > 0
