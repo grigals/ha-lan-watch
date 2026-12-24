@@ -23,7 +23,7 @@
           "connection_events": "Also fire an event whenever a known device connects or disconnects.",
           "max_hosts": "Most hosts the subnets may contain (a /21 has 2046). Larger networks take longer to scan.",
           "ignore": "Comma separated MAC addresses, IP addresses or CIDRs that are never reported.",
-          "speedtest_interval": "Minutes between Cloudflare speed tests of the internet connection. 0 turns it off. Each test transfers about 35 MB."
+          "speedtest_interval": "Minutes between Cloudflare speed tests of the internet connection. 0 turns it off. Each test transfers about 15 MB."
         }
       }
     },
@@ -59,7 +59,7 @@
           "connection_events": "Also fire an event whenever a known device connects or disconnects.",
           "max_hosts": "Most hosts the subnets may contain (a /21 has 2046). Larger networks take longer to scan.",
           "ignore": "Comma separated MAC addresses, IP addresses or CIDRs that are never reported.",
-          "speedtest_interval": "Minutes between Cloudflare speed tests of the internet connection. 0 turns it off. Each test transfers about 35 MB."
+          "speedtest_interval": "Minutes between Cloudflare speed tests of the internet connection. 0 turns it off. Each test transfers about 15 MB."
         }
       }
     },
