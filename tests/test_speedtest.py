@@ -23,6 +23,7 @@ from custom_components.lan_watch.speedtest import (
     DOWNLOAD_BYTES,
     LATENCY_SAMPLES,
     UPLOAD_BYTES,
+    WARMUP_BYTES,
     SpeedtestError,
     SpeedtestResult,
     async_measure,
@@ -76,7 +77,7 @@ async def test_measure(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:
     """Latency, download and upload are measured in turn."""
-    _mock_server(aioclient_mock, bytes(200_000))
+    _mock_server(aioclient_mock, bytes(DOWNLOAD_BYTES))
     result = await async_measure(async_get_clientsession(hass))
     assert result.download > 0
     assert result.upload > 0
@@ -86,12 +87,13 @@ async def test_measure(
     assert len(aioclient_mock.mock_calls[-1][2]) == UPLOAD_BYTES
 
 
-async def test_measure_empty_download(
-    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+@pytest.mark.parametrize("size", [0, WARMUP_BYTES])
+async def test_measure_incomplete_download(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, size: int
 ) -> None:
-    """A download without data is an error, not a speed."""
-    _mock_server(aioclient_mock, b"")
-    with pytest.raises(SpeedtestError, match="Empty download"):
+    """A download that ends before it is timed is an error, not a speed."""
+    _mock_server(aioclient_mock, bytes(size))
+    with pytest.raises(SpeedtestError, match="Incomplete download"):
         await async_measure(async_get_clientsession(hass))
 
 

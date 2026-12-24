@@ -24,8 +24,10 @@ _LOGGER = logging.getLogger(__name__)
 
 BASE_URL: Final = "https://speed.cloudflare.com"
 LATENCY_SAMPLES: Final = 10
-DOWNLOAD_BYTES: Final = 25_000_000
-UPLOAD_BYTES: Final = 10_000_000
+DOWNLOAD_BYTES: Final = 10_000_000
+# Not timed, since the connection is still speeding up.
+WARMUP_BYTES: Final = 2_000_000
+UPLOAD_BYTES: Final = 5_000_000
 CHUNK_SIZE: Final = 65536
 TIMEOUT: Final = ClientTimeout(total=60)
 
@@ -73,14 +75,17 @@ async def _async_download(session: ClientSession) -> float:
         f"{BASE_URL}/__down?bytes={DOWNLOAD_BYTES}", timeout=TIMEOUT
     ) as response:
         response.raise_for_status()
-        # Time from the first byte, so that connection setup does not count.
-        first = await response.content.read(CHUNK_SIZE)
-        start = monotonic()
-        received = 0
+        start = None
+        warmup = received = 0
         async for chunk in response.content.iter_chunked(CHUNK_SIZE):
-            received += len(chunk)
-    if not first or received == 0:
-        raise SpeedtestError("Empty download")
+            if start is not None:
+                received += len(chunk)
+                continue
+            warmup += len(chunk)
+            if warmup >= WARMUP_BYTES:
+                start = monotonic()
+    if start is None or received == 0:
+        raise SpeedtestError("Incomplete download")
     return mbps(received, monotonic() - start)
 
 

@@ -90,7 +90,7 @@ Devices online, known devices, unacknowledged, last new device, last IP change a
 
 ## Speed test
 
-Set *Speed test interval* (minutes, 0 turns it off) to measure the internet connection with Cloudflare's speed test (speed.cloudflare.com). Each run transfers about 35 MB and provides download, upload, ping and jitter sensors. Enable it on one network only, since every network with an interval runs its own test from the Home Assistant host.
+Set *Speed test interval* (minutes, 0 turns it off) to measure the internet connection with Cloudflare's speed test (speed.cloudflare.com). Each run transfers about 15 MB, or 60 MB a day at the default of every 6 hours, and provides download, upload, ping and jitter sensors. Enable it on one network only, since every network with an interval runs its own test from the Home Assistant host.
 
 ## Actions
 
