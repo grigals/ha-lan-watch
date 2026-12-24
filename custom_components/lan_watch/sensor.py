@@ -25,7 +25,7 @@ from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
 )
 
-from .const import DOMAIN
+from .const import DOMAIN, GROUP_SPEEDTEST
 from .coordinator import Device, LanWatchConfigEntry, LanWatchCoordinator
 from .speedtest import SpeedtestCoordinator, SpeedtestResult
 
@@ -211,6 +211,8 @@ class LanWatchBaseSensor[C: DataUpdateCoordinator[Any], D: SensorEntityDescripti
     """A sensor on the service device of a network."""
 
     _attr_has_entity_name = True
+    _group = ""
+    _group_name = ""
     entity_description: D
 
     def __init__(self, coordinator: C, description: D) -> None:
@@ -220,8 +222,8 @@ class LanWatchBaseSensor[C: DataUpdateCoordinator[Any], D: SensorEntityDescripti
         self._attr_unique_id = f"{entry.entry_id}_{description.key}"
         self._attr_device_info = DeviceInfo(
             entry_type=DeviceEntryType.SERVICE,
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
+            identifiers={(DOMAIN, f"{entry.entry_id}{self._group}")},
+            name=f"{entry.title}{self._group_name}",
         )
 
 
@@ -247,6 +249,9 @@ class LanWatchSpeedtestSensor(
     LanWatchBaseSensor[SpeedtestCoordinator, SpeedtestSensorDescription]
 ):
     """A speed test result."""
+
+    _group = GROUP_SPEEDTEST
+    _group_name = " speed test"
 
     @property
     def native_value(self) -> float | None:

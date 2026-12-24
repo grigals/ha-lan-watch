@@ -15,6 +15,8 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from custom_components.lan_watch.const import DOMAIN
@@ -125,10 +127,10 @@ async def test_scheduled(
     """The test runs at start and then at the configured interval."""
     await setup(hass, speed_entry)
     assert measure.call_count == 1
-    assert hass.states.get("sensor.home_download_speed").state == "312.5"
-    assert hass.states.get("sensor.home_upload_speed").state == "41.2"
-    assert hass.states.get("sensor.home_ping").state == "11.0"
-    assert hass.states.get("sensor.home_jitter").state == "1.5"
+    assert hass.states.get("sensor.home_speed_test_download_speed").state == "312.5"
+    assert hass.states.get("sensor.home_speed_test_upload_speed").state == "41.2"
+    assert hass.states.get("sensor.home_speed_test_ping").state == "11.0"
+    assert hass.states.get("sensor.home_speed_test_jitter").state == "1.5"
 
     freezer.tick(timedelta(minutes=31))
     async_fire_time_changed(hass)
@@ -144,7 +146,7 @@ async def test_disabled(
 ) -> None:
     """Without an interval there are no speed test sensors or runs."""
     await setup(hass, entry)
-    assert hass.states.get("sensor.home_download_speed") is None
+    assert hass.states.get("sensor.home_speed_test_download_speed") is None
     with pytest.raises(ServiceValidationError):
         await call(hass, "run_speedtest")
     measure.assert_not_called()
@@ -164,4 +166,48 @@ async def test_action(
     measure.side_effect = SpeedtestError("offline")
     with pytest.raises(HomeAssistantError, match="offline"):
         await call(hass, "run_speedtest")
-    assert hass.states.get("sensor.home_download_speed").state == "unavailable"
+    assert (
+        hass.states.get("sensor.home_speed_test_download_speed").state == "unavailable"
+    )
+
+
+async def test_group(
+    hass: HomeAssistant,
+    speed_entry: MockConfigEntry,
+    scan: AsyncMock,
+    measure: AsyncMock,
+    device_registry: dr.DeviceRegistry,
+) -> None:
+    """The sensors move to a group of their own, which goes when turned off."""
+    registry = er.async_get(hass)
+    network = device_registry.async_get_or_create(
+        config_entry_id=speed_entry.entry_id,
+        identifiers={(DOMAIN, speed_entry.entry_id)},
+    )
+    entity_id = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{speed_entry.entry_id}_speedtest_ping",
+        config_entry=speed_entry,
+        device_id=network.id,
+        suggested_object_id="home_ping",
+    ).entity_id
+    await setup(hass, speed_entry)
+
+    def groups() -> set[str | None]:
+        return {
+            device.name
+            for device in dr.async_entries_for_config_entry(
+                device_registry, speed_entry.entry_id
+            )
+        }
+
+    assert hass.states.get(entity_id).state == "11.0"
+    group = device_registry.async_get(registry.async_get(entity_id).device_id)
+    assert group.name == "Home speed test"
+    assert groups() == {"Home", "Home speed test"}
+
+    hass.config_entries.async_update_entry(speed_entry, options=OPTIONS)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert groups() == {"Home"}
+    assert registry.async_get(entity_id) is None

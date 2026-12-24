@@ -69,7 +69,9 @@ To use another channel, such as Telegram, replace the action and keep the messag
 
 ## Devices
 
-Every device found gets a connectivity entity under its network in LAN Watch. It is on while the device is online and off once it has been away longer than *Consider home*. It is named after the device: the name set with `lan_watch.rename_device`, otherwise the hostname, otherwise the IP address.
+Each network is split into up to three groups in LAN Watch: the network itself with the scan sensors, *devices* and *speed test*.
+
+Every device found gets a connectivity entity in the *devices* group. It is on while the device is online and off once it has been away longer than *Consider home*. It is named after the device: the name set with `lan_watch.rename_device`, otherwise the hostname, otherwise the IP address.
 
 The attributes are IP, MAC, hostname, vendor, IP history and first seen, and last seen while the device is offline.
 
