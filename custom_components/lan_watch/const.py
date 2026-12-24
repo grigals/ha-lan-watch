@@ -4,6 +4,10 @@ from typing import Final
 
 DOMAIN: Final = "lan_watch"
 
+# Suffixes of the service devices that keep the entities of a network apart.
+GROUP_DEVICES: Final = "_devices"
+GROUP_SPEEDTEST: Final = "_speedtest"
+
 CONF_CONNECTION_EVENTS: Final = "connection_events"
 CONF_CONSIDER_HOME: Final = "consider_home"
 CONF_IGNORE: Final = "ignore"

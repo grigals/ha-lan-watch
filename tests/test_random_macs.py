@@ -58,7 +58,7 @@ async def test_same_phone(
         assert entities(hass) == before
         state = hass.states.get("binary_sensor.home_annas_phone")
         assert state.state == "on"
-        assert state.name == "Home Anna"
+        assert state.name == "Home devices Anna"
         assert state.attributes["mac"] == NEW
         assert state.attributes["ip_history"] == [OLDER_IP, NEW_IP]
         assert hass.states.get("sensor.home_last_new_device").state == "Anna"

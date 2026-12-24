@@ -79,11 +79,14 @@ async def test_stays_under_lan_watch(
     )
     scan.return_value = hosts(A, B)
     await setup(hass, entry)
-    (network,) = dr.async_entries_for_config_entry(device_registry, entry.entry_id)
-    assert network.name == "Home"
+    groups = {
+        device.name: device.id
+        for device in dr.async_entries_for_config_entry(device_registry, entry.entry_id)
+    }
+    assert set(groups) == {"Home", "Home devices"}
     for mac in (A[1], B[1]):
         entity = er.async_get(hass).async_get(_entity_id(hass, mac))
-        assert entity.device_id == network.id
+        assert entity.device_id == groups["Home devices"]
     assert device_registry.async_get(tv.id).name == "Living room TV"
     assert "Detected that custom integration" not in caplog.text
 
@@ -103,7 +106,7 @@ async def test_ip_change(
     assert hass.states.async_entity_ids("binary_sensor") == [entity_id]
     state = hass.states.get(entity_id)
     assert state.state == "on"
-    assert state.name == "Home 192.168.1.77"
+    assert state.name == "Home devices 192.168.1.77"
     assert state.attributes["ip"] == "192.168.1.77"
     assert state.attributes["ip_history"] == [A[0], "192.168.1.77"]
 
@@ -117,7 +120,9 @@ async def test_name(
     await setup(hass, entry)
     assert _entity_id(hass, A[1]) == "binary_sensor.home_phone"
     await call(hass, "rename_device", device=A[1], name="Anna's phone")
-    assert hass.states.get("binary_sensor.home_phone").name == "Home Anna's phone"
+    assert (
+        hass.states.get("binary_sensor.home_phone").name == "Home devices Anna's phone"
+    )
 
 
 async def test_upgrade(
@@ -160,7 +165,7 @@ async def test_upgrade(
 
     entity = registry.async_get(entity_id)
     assert entity.name == "Custom"
-    assert device_registry.async_get(entity.device_id).name == "Home"
+    assert device_registry.async_get(entity.device_id).name == "Home devices"
     assert device_registry.async_get(old.id) is None
 
 
